@@ -7,6 +7,17 @@ Long-slice responses are finite, and the beta=8 response approaches the exact
 reference as dtau decreases. Production helicity-modulus and `Tc` calculations
 remain to be done.
 
+## Restart status
+
+- **Activation:** production remains `READY` only under explicit owner
+  reactivation. The phase-3 shakedown was terminated; no new run is approved.
+- **Next action:** if reactivated, rerun the quiet-machine performance
+  baseline and L=14 autocorrelation shakedown to size the grid and statistics
+  before considering any long launch.
+- **First gate:** CTest 3/3, including response and checkpoint/restart
+  equivalence, followed by the baseline and shakedown gates. Do not disable
+  per-slice recomputation without rerunning response and convergence tests.
+
 ## Reproduction target
 
 Fontenele, Costa, dos Santos, and Paiva, Phys. Rev. B 105, 184502 (2022), report
