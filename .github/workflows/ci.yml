@@ -1,0 +1,33 @@
+name: Build, test, and reproduce results
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            cmake \
+            libeigen3-dev \
+            ninja-build \
+            python3
+
+      - name: Configure
+        run: cmake -S . -B build-ci -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build all targets
+        run: cmake --build build-ci --parallel
+
+      - name: Run the complete test and reproduction suite
+        run: ctest --test-dir build-ci --output-on-failure

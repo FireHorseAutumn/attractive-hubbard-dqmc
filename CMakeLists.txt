@@ -34,3 +34,10 @@ add_test(NAME checkpoint COMMAND test_checkpoint)
 add_executable(dqmc_run src/dqmc_run.cpp)
 target_link_libraries(dqmc_run PRIVATE dqmc_core)
 target_compile_options(dqmc_run PRIVATE -Wall -Wextra -Wpedantic)
+
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+add_test(NAME cli_reproduction
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_cli_reproduction.py
+    --executable $<TARGET_FILE:dqmc_run>
+    --output-dir ${CMAKE_CURRENT_BINARY_DIR}/cli-reproduction
+    --baseline ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/cli_reference)

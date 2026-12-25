@@ -10,7 +10,9 @@ The reproduction target is Fontenele et al., Phys. Rev. B 105, 184502 (2022), at
 
 ## What has been checked
 
-The determinant updates, exact small-system references, pairing observables, chemical-potential calibration, and current response pass CTest 3/3. Versioned, checksummed checkpoints reproduce an uninterrupted trajectory bitwise after resume.
+The determinant updates, exact small-system references, pairing observables, chemical-potential calibration, current response, and deterministic CLI reproduction pass CTest 4/4. Versioned, checksummed checkpoints reproduce an uninterrupted trajectory bitwise after resume.
+
+The CLI reproduction gate runs a fixed `2 x 2` experiment twice and compares its JSONL and final checkpoint byte-for-byte. It also checks a split/checkpoint-resumed run against the uninterrupted measurement records, validates the JSONL schema and summaries, and compares both artifacts with `tests/data/cli_reference/`.
 
 One useful convergence check is the current response at `beta=8`. Reducing the imaginary-time step moves the result toward the exact value:
 
@@ -26,12 +28,14 @@ This is a discretization-convergence check, not a `Tc` result. Exhaustive-field 
 
 ## Build and test
 
-Requires CMake, a C++20 compiler, Ninja, and Eigen3. Analysis scripts use only the Python standard library.
+Requires CMake, a C++20 compiler, Ninja, Eigen3, and Python 3. Python scripts use only the standard library.
 
 ```bash
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```
+
+GitHub Actions runs the same Release build and complete CTest suite on pushes, pull requests, and manual dispatch.
 
 Green-function recomputation after every time slice is enabled by default. It prevents update drift in long runs. Disabling it requires rerunning the response and convergence tests.

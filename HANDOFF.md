@@ -1,11 +1,11 @@
 # Validation and reproduction notes
 
-Updated 2026-10-27.
+Updated 2026-12-25.
 
-The determinant core and connected current-response path pass CTest 3/3.
-Long-slice responses are finite, and the beta=8 response approaches the exact
-reference as dtau decreases. Production helicity-modulus and `Tc` calculations
-remain to be done.
+The determinant core, connected current-response path, checkpoint integrity,
+and deterministic CLI reproduction pass CTest 4/4. Long-slice responses are
+finite, and the beta=8 response approaches the exact reference as dtau
+decreases. Production helicity-modulus and `Tc` calculations remain to be done.
 
 ## Restart status
 
@@ -14,9 +14,10 @@ remain to be done.
 - **Next action:** if reactivated, rerun the quiet-machine performance
   baseline and L=14 autocorrelation shakedown to size the grid and statistics
   before considering any long launch.
-- **First gate:** CTest 3/3, including response and checkpoint/restart
-  equivalence, followed by the baseline and shakedown gates. Do not disable
-  per-slice recomputation without rerunning response and convergence tests.
+- **First gate:** CTest 4/4, including response, checkpoint/restart, and
+  deterministic CLI reproduction, followed by the baseline and shakedown gates.
+  Do not disable per-slice recomputation without rerunning response and
+  convergence tests.
 
 ## Reproduction target
 
@@ -198,6 +199,19 @@ cmake -B build -G Ninja \
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```
+
+The `cli_reproduction` entry runs a fixed `2 x 2`, `beta=2`, `dtau=0.2`,
+`U=4`, `mu=0.25` experiment with seed `20261225`. It validates the JSONL
+schema, finite observables, and summary statistics; requires two complete runs
+to produce identical JSONL and checkpoint bytes; and requires a run resumed
+from sweep 10 to reproduce every uninterrupted measurement record through
+sweep 24. The final JSONL and checkpoint must match the committed files in
+`tests/data/cli_reference/` byte-for-byte. This is a correctness fixture, not a
+production statistics run.
+
+GitHub Actions installs CMake, Ninja, Eigen3, and Python 3 on Ubuntu 24.04,
+then runs the same complete CTest suite on pushes, pull requests, and manual
+dispatch.
 
 The default per-slice recomputation is slower than update-only propagation. Do
 not disable it without rerunning the response and convergence tests.
