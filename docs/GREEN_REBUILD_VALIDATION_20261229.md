@@ -6,9 +6,9 @@ Add a positive `green_rebuild_interval` counted in slice advances within each
 sweep. Rebuild after propagation when the interval reaches a multiple of its
 configured value. If the interval does not divide the slice count, the retained
 `recompute_after_sweep` control rebuilds at the boundary. The default interval
-is one. The shakedown candidate is `interval=M`, giving one full stabilized
-Green rebuild at every sweep boundary with rank-1 updates and slice propagation
-between rebuilds.
+is one. The initial candidate was `interval=M`, giving one full stabilized
+Green rebuild at every sweep boundary. It failed the drift gate decisively and
+is rejected. The bounded scan below now selects the shakedown candidate.
 
 The numerical driver must expose and record the interval. Checkpoints must
 preserve it. Default-interval measurement records and summaries must remain
@@ -50,16 +50,40 @@ arithmetic is identical until the candidate's final rebuild. After one sweep:
 Run fixed cases at `L=2, M=160, dtau=0.05` and production-shaped
 `L=14, M=67, dtau=0.1`, all at `U=5` and `mu=-0.692232`. Use seeds `20261231`,
 `20261232`, and `20261233` for each case. Record every error. Any failure blocks
-the per-sweep candidate for shakedown use.
+the selected candidate for shakedown use.
+
+## Bounded interval scan after the per-sweep rejection
+
+Instrument every scheduled rebuild. Before replacing the propagated Green
+matrix, compute its absolute Frobenius and maximum diagonal differences from
+the stabilized matrix already required for the rebuild. This instrumentation
+does not alter fields, random-stream consumption, acceptance decisions, or the
+rebuild arithmetic.
+
+Scan intervals `{1,2,4,8,16,32}` with boundary recomputation enabled. Run four
+sweeps for each of the six fixed cases above. Record rebuild counts and the
+maximum drift over every rebuild, not only sweep boundaries. Require the
+expected rebuild count and a bitwise boundary Green match for every case.
+
+An interval passes only when both maximum error measures remain at most `2e-8`
+across every rebuild in every case. Select the largest passing interval for the
+remaining statistical gates. If only interval one passes, the cadence upgrade
+has no validated speed path and the upgraded shakedown stops for review.
+Interval `M` is excluded after its recorded failure.
+
+The selected interval and all maxima must be added to the outcome record before
+the upgraded shakedown is declared. The shakedown must also retain per-segment
+drift maxima so a later excursion blocks production sizing.
 
 ## Response and gauge gates
 
-Run the existing stochastic exact-response comparisons at intervals one and `M`.
+Run the existing stochastic exact-response comparisons at interval one and the
+selected interval.
 Retain the current exact-diagonalization tolerances, NaN/Inf rejection, nonzero
 longitudinal momentum, and independently nonzero 2D momentum checks. In
 addition, the sampled longitudinal gauge residual
 `Lambda_L-minus_kinetic_x` must have a three-standard-error interval containing
-zero for the per-sweep candidate.
+zero for the selected candidate.
 
 Exhaustive-field response checks remain estimator regressions. They do not
 count as cadence coverage because they perform no stochastic slice updates.
@@ -67,7 +91,7 @@ count as cadence coverage because they perform no stochastic slice updates.
 ## Trotter-convergence gate
 
 At fixed `beta=8`, use the two-site longitudinal response with `U=2`, `mu=-0.3`,
-and the per-sweep candidate. Scan `M=40,80,160`, with `dtau=8/M`, 1,000 warmup
+and the selected candidate. Scan `M=40,80,160`, with `dtau=8/M`, 1,000 warmup
 sweeps, and 4,000 measured sweeps. Use seed `20261300+M`. Record the exact
 reference, sampled mean, and standard error at each step.
 
@@ -80,5 +104,6 @@ numerical path is reviewed. These thresholds are declared before the new scan.
 
 All deterministic, drift, response, gauge, Trotter, and existing CTest gates
 must pass under the 20 GB user scope. Record actual values and negative results.
-Only then may the upgraded shakedown protocol select `interval=M`. A passing
-correctness gate does not authorize a production grid or a performance claim.
+Only then may the upgraded shakedown protocol use the selected interval. A
+passing correctness gate does not authorize a production grid or a performance
+claim.
