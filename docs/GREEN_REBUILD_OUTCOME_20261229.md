@@ -69,3 +69,33 @@ intervals also failed. All 36 case results and rebuild counts are preserved in
 Interval two now advances to the default-versus-cadence response, blocked gauge,
 Trotter-convergence, and deterministic fixture gates. Shakedown use remains
 blocked until those gates pass and their values are recorded.
+
+## Response and Trotter gates remain open
+
+The first statistical run failed two predeclared gates. The ordinary
+exact-response tolerances passed at both intervals. Interval two did not change
+any sampled value in these small systems.
+
+The longitudinal gauge residual was `0.020391585039751` at both intervals one
+and two. The coarsest-block standard error was `0.000569867`, giving a
+three-standard-error tolerance of `0.0017095998933657`. The interval excludes
+zero. The existing absolute response/kinetic tolerance of `0.03` passed, as did
+the exact-diagonalization response tolerances. This is a gate failure in the
+existing estimator or its acceptance convention, not a cadence-specific result.
+It requires root-cause work before the cadence can advance.
+
+The fixed-beta Trotter probe used two sites at `U=2` and `mu=-0.3`. Its exact
+response was `1.9402841184608`, so it does not match the historical
+`1.27613` reference geometry. Results at interval two were:
+
+| Slices | DQMC | Standard error | Absolute error |
+|---:|---:|---:|---:|
+| 40 | `2.1840926267048` | `0.00824262` | `0.243809` |
+| 80 | `1.99934` | `0.00774776` | `0.0590527` |
+| 160 | `1.93892` | `0.00763294` | `0.00136126` |
+
+The error decreased at every step and the `M=80,160` bounds passed. The `M=40`
+bound of `0.15` failed. The two-site geometry also does not implement the
+intended historical scan. No threshold has been relaxed and interval two has
+not advanced to shakedown use. Raw output is in
+`data/runs/green_cadence_20261229/response_gauge_trotter.log`.
