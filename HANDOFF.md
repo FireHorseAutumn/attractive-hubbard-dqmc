@@ -9,15 +9,75 @@ decreases. Production helicity-modulus and `Tc` calculations remain to be done.
 
 ## Restart status
 
-- **Activation:** production remains `READY` only under explicit owner
-  reactivation. The phase-3 shakedown was terminated; no new run is approved.
-- **Next action:** if reactivated, rerun the quiet-machine performance
-  baseline and L=14 autocorrelation shakedown to size the grid and statistics
-  before considering any long launch.
-- **First gate:** CTest 4/4, including response, checkpoint/restart, and
-  deterministic CLI reproduction, followed by the baseline and shakedown gates.
-  Do not disable per-slice recomputation without rerunning response and
-  convergence tests.
+- **Activation:** Ian reactivated DQMC on 2026-12-29. The current order is a
+  validated Green rebuild-cadence upgrade, bounded independent-run parallelism,
+  then a fresh shakedown with the upgraded numerics. The production grid is
+  deferred. No production `Tc` launch is approved.
+- **Current gate:** independent-seed density calibration passed at
+  `mu=-0.692232`. Both old-cadence shakedown attempts ended during the initial
+  warmup before writing measurements or a checkpoint. No shakedown process is
+  active. Production sizing remains blocked until a fresh upgraded shakedown
+  completes and passes its predeclared gates.
+
+### 2026-12-29 upgrade-first order
+
+1. **Green rebuild cadence.** Implement and validate less frequent full
+   stabilized Green rebuilds with rank-1 updates between rebuilds. Gate the
+   upgrade on long-slice drift, exact response, gauge, Trotter convergence, and
+   checkpoint equivalence. Do not use it for the shakedown until those gates
+   pass.
+2. **Independent-run parallelism.** Add explicit parallel execution for
+   independent temperatures, lattice sizes, and seeds, with bounded concurrency,
+   isolated output and checkpoint paths, and per-job evidence. Preserve the
+   100 W power limit. Runtime data remains scientific provenance unless a
+   separate performance session is admitted.
+3. **Upgraded shakedown.** Predeclare and run a fresh shakedown using the
+   validated cadence and parallel runner. Record its outcome and sizing
+   evidence. The production grid remains a separate later decision.
+
+### 2026-12-29 calibration and interrupted shakedown
+
+A fresh Release build passed CTest 4/4 before any new scientific run. The
+bounded approximate-density protocol and statistical runner are committed as
+`dc4bd3d`. The complete suite, including the new analysis tests, passed 5/5
+before calibration. The candidate cap was four with 20 warmup and 32 measured
+sweeps, candidate seed `20261229`, and one independent validation seed
+`20261230`. The density target and tolerance remained `0.5` and `0.02`.
+
+The first candidate at `mu=-0.692232` passed with density `0.4988531875`.
+Independent validation with seed `20261230` passed at `0.48884446875`. The
+outcome is committed as `35e78a9`. Commit `243cd0b` defines six shakedown
+validity gates and the production sizing rule.
+
+The initial shakedown task was killed during warmup before writing any
+measurement or checkpoint. Its zero-byte files are preserved. The first
+recovery used identical parameters under
+`data/runs/recalibration_20261229/shakedown_recovery_01/`. Systemd records that
+attempt ending after 43 minutes 2 seconds, also during warmup. Its JSONL and
+log are zero bytes, no checkpoint exists, and its monitor contains only the
+segment-start event. Both partial attempts remain preserved and excluded from
+analysis. No process was active when this state was inspected before the
+upgrade work.
+
+### 2026-12-26 baseline and calibration evidence
+
+The fresh Release CTest passed 4/4. The first MEAS-B admission failed on SW
+Thermal Slowdown (`0x20`). The target-density calibration was stopped after
+2h54m with no measurement output. A fresh quiet-window admission then passed
+with only the allowed `0x400` bit. The admitted L=14/16/18 fixed-mu baseline
+completed, but L=18 failed the declared gauge-bracket gate. No accepted
+performance baseline is recorded. Raw validation is in
+`data/runs/reactivation_20261226/baseline_validation.json`.
+
+A separate 16-sweep diagnostic gave gauge mean -0.015173875 with standard
+error 0.010129172 and a three-standard-error interval containing zero. This
+supports a small-sample explanation without changing the original gate. A
+bounded fixed-mu precalibration then exhausted its four refinements without a
+candidate within 0.02 of density 0.5. The closest was 0.523101 at mu=-0.68.
+The subsequent overnight refinement found a bracket candidate at mu=-0.67, but
+its independent validation mean was 0.524110594, outside the same tolerance.
+Those attempts stopped before the long shakedown. The successful
+independent-seed protocol above resolved that calibration blocker.
 
 ## Reproduction target
 
