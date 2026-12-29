@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "analysis"))
 
 import dqmc_stats
 import run_calibration
+import run_shakedown
 import shakedown_report
 
 
@@ -131,6 +132,15 @@ class CalibrationTests(unittest.TestCase):
 
     def test_initial_candidate_uses_declared_bracket(self):
         self.assertEqual(run_calibration.initial_candidate(), -0.692232)
+
+    def test_upgraded_shakedown_uses_interval_two(self):
+        job = run_shakedown.shakedown_job("build/dqmc_run")
+        self.assertEqual(job["green_rebuild_interval"], 2)
+        self.assertEqual(job["segments"], 10)
+        self.assertEqual(job["sweeps_per_segment"], 100)
+        self.assertEqual(job["warmup"], 200)
+        self.assertEqual(job["seed"], 20261231)
+        self.assertEqual(job["mu"], -0.692232)
 
     def test_secant_is_clamped_inside_bracket(self):
         candidate = run_calibration.select_candidate(

@@ -3,8 +3,8 @@
 Updated 2026-12-25.
 
 The determinant core, connected current-response path, checkpoint integrity,
-Green rebuild-cadence validation, and deterministic CLI reproduction pass CTest
-7/7. Long-slice responses are
+Green rebuild-cadence validation, bounded independent-run execution, and
+deterministic CLI reproduction pass CTest 9/9. Long-slice responses are
 finite, and the beta=8 response approaches the exact reference as dtau
 decreases. Production helicity-modulus and `Tc` calculations remain to be done.
 
@@ -14,12 +14,11 @@ decreases. Production helicity-modulus and `Tc` calculations remain to be done.
   validated Green rebuild-cadence upgrade, bounded independent-run parallelism,
   then a fresh shakedown with the upgraded numerics. The production grid is
   deferred. No production `Tc` launch is approved.
-- **Current gate:** the two-slice Green rebuild cadence passed CTest 7/7 and is
-  published as `b84bf6f`. Independent-seed density calibration passed at
-  `mu=-0.692232`. Bounded independent-run parallelism is next before the fresh
-  upgraded shakedown. Both old-cadence attempts ended during warmup without
-  measurements or a checkpoint. Production sizing and the production grid remain
-  blocked.
+- **Current gate:** the two-slice Green rebuild cadence and bounded
+  independent-run coordinator passed CTest 9/9. Independent-seed density
+  calibration passed at `mu=-0.692232`. The predeclared upgraded shakedown is
+  next. Both old-cadence attempts ended during warmup without measurements or a
+  checkpoint. Production sizing and the production grid remain blocked.
 
 ### 2026-12-29 upgrade-first order
 

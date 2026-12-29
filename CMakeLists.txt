@@ -50,3 +50,10 @@ add_test(NAME cli_reproduction
 
 add_test(NAME analysis
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_analysis.py)
+
+add_test(NAME parallel
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_parallel.py)
+add_test(NAME parallel_real
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_parallel_real.py
+    --executable $<TARGET_FILE:dqmc_run>)
+set_tests_properties(parallel_real PROPERTIES RUN_SERIAL TRUE)
