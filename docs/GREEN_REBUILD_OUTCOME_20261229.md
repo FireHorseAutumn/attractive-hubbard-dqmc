@@ -24,3 +24,30 @@ preserved at `data/runs/green_cadence_20261229/per_sweep_drift_failure.log`.
 The next gate is a bounded scan of smaller intervals. It must measure drift at
 every rebuild rather than only at the sweep boundary. No shakedown or production
 run is authorized by this intermediate implementation.
+
+## Absolute Frobenius scan and metric review
+
+The bounded scan completed every interval and fixed case. Rebuild counts and
+boundary Green checks passed. No interval passed the original absolute `2e-8`
+Frobenius bound across all six cases, including interval one. The largest raw
+errors over the six cases were:
+
+| Interval | Maximum Frobenius drift | Maximum diagonal drift |
+|---:|---:|---:|
+| 1 | `1.5235895287275351e-6` | `1.103364999366363e-8` |
+| 2 | `1.1394733806487271e-6` | `8.6308045155192303e-9` |
+| 4 | `1.0913468095264549e-5` | `3.3354307454880328e-8` |
+| 8 | `0.00048474790911434381` | `2.0131455751304372e-6` |
+| 16 | `19.905272701505652` | `0.20159308779032759` |
+| 32 | `33553.922143708129` | `290.1396991465399` |
+
+The complete raw scan is preserved at
+`data/runs/green_cadence_20261229/interval_scan.log`.
+
+The original Frobenius threshold is not scale comparable between a 4-site and a
+196-site Green matrix. It rejects the existing per-slice path at the larger
+lattice while passing it at the smaller lattice. The absolute gate therefore
+cannot select a production cadence. Before another selection run, the protocol
+must define a per-site Frobenius metric and retain the raw values. The diagonal
+bound remains independent of matrix dimension. No interval has advanced through
+the response or Trotter gates.
