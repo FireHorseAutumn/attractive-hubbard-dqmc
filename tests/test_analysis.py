@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+
+import json
+import math
+import random
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "analysis"))
+
+import dqmc_stats
+import run_calibration
+
+
+class StatisticsTests(unittest.TestCase):
+    def test_sample_statistics(self):
+        mean, sample_sd, stderr = dqmc_stats.sample_statistics([1.0, 2.0, 3.0])
+        self.assertAlmostEqual(mean, 2.0)
+        self.assertAlmostEqual(sample_sd, 1.0)
+        self.assertAlmostEqual(stderr, 1.0 / math.sqrt(3.0))
+
+    def test_constant_series(self):
+        result = dqmc_stats.summarize([2.0] * 32)
+        self.assertEqual(result["mean"], 2.0)
+        self.assertEqual(result["sample_sd"], 0.0)
+        self.assertEqual(result["tau_int"], 0.5)
+        self.assertEqual(result["effective_samples"], 32.0)
+        self.assertEqual(result["stderr_reported"], 0.0)
+
+    def test_short_series_has_no_sokal_estimate(self):
+        result = dqmc_stats.summarize([0.0, 1.0] * 4)
+        self.assertIsNone(result["tau_int"])
+        self.assertIsNone(result["effective_samples"])
+        self.assertEqual(result["bin_size"], 1)
+
+    def test_correlated_series_reduces_effective_samples(self):
+        generator = random.Random(917)
+        values = []
+        value = 0.0
+        for _ in range(128):
+            value = 0.9 * value + generator.gauss(0.0, 1.0)
+            values.append(value)
+        result = dqmc_stats.summarize(values)
+        self.assertGreater(result["tau_int"], 0.5)
+        self.assertLess(result["effective_samples"], len(values))
+        self.assertTrue(result["window_converged"])
+        self.assertEqual(
+            [level["bin_size"] for level in result["blocking"]],
+            [2, 4, 8, 16],
+        )
+        self.assertEqual(result["blocking"][-1]["bins"], 8)
+
+    def test_periodic_correlation_has_bounded_window_search(self):
+        values = [float((index // 4) % 3) for index in range(128)]
+        result = dqmc_stats.summarize(values)
+        self.assertLessEqual(result["window"], 126)
+        self.assertGreaterEqual(result["tau_int"], 0.5)
+
+    def test_jsonl_analysis_includes_derived_channels(self):
+        rows = []
+        for sweep in range(1, 17):
+            rows.append({
+                "sweep": sweep,
+                "density": 0.5,
+                "energy": -10.0,
+                "double_occupancy": 0.2,
+                "pair_structure": 2.0,
+                "minus_kinetic_x": 0.8,
+                "lambda_T_qy1": 0.4,
+                "lambda_L_qx1": 0.82,
+            })
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "run.jsonl"
+            with path.open("w", encoding="utf-8") as stream:
+                stream.write('{"header":{"seed":7}}\n')
+                for row in rows:
+                    stream.write(json.dumps(row) + "\n")
+                stream.write('{"summary":{"measurements":16}}\n')
+            result = dqmc_stats.analyze_run(path)
+        self.assertAlmostEqual(result["channels"]["rho_s"]["mean"], 0.1)
+        self.assertAlmostEqual(result["channels"]["gauge_residual"]["mean"], 0.02)
+        self.assertEqual(result["channels"]["density"]["measurements"], 16)
+
+    def test_nonfinite_measurement_is_rejected(self):
+        row = {field: 1.0 for field in dqmc_stats.MEASUREMENT_FIELDS}
+        row["sweep"] = 1
+        row["density"] = float("inf")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "bad.jsonl"
+            path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "non-finite"):
+                dqmc_stats.read_run(path)
+
+
+class CalibrationTests(unittest.TestCase):
+    def test_tolerance_is_fixed(self):
+        self.assertTrue(run_calibration.within_tolerance(0.48))
+        self.assertTrue(run_calibration.within_tolerance(0.52))
+        self.assertFalse(run_calibration.within_tolerance(0.479999))
+        self.assertFalse(run_calibration.within_tolerance(0.520001))
+
+    def test_independent_predeclared_seeds(self):
+        self.assertEqual(len({
+            run_calibration.GENERATION_SEED,
+            run_calibration.VALIDATION_SEED,
+            run_calibration.SHAKEDOWN_SEED,
+        }), 3)
+
+    def test_initial_candidate_uses_declared_bracket(self):
+        self.assertEqual(run_calibration.initial_candidate(), -0.692232)
+
+    def test_secant_is_clamped_inside_bracket(self):
+        candidate = run_calibration.select_candidate(
+            {"mu": -1.0, "mean_density": 0.49},
+            {"mu": 0.0, "mean_density": 0.9},
+        )
+        self.assertEqual(candidate, -0.9)
+
+    def test_bracket_update_preserves_straddling_points(self):
+        low = dict(run_calibration.PRIOR_LOW)
+        high = dict(run_calibration.PRIOR_HIGH)
+        new_low, new_high = run_calibration.update_bracket(
+            low, high, {"mu": -0.7, "mean_density": 0.49}
+        )
+        self.assertEqual(new_low["mu"], -0.7)
+        self.assertEqual(new_high["mu"], -0.67)
+        new_low, new_high = run_calibration.update_bracket(
+            new_low, new_high, {"mu": -0.69, "mean_density": 0.51}
+        )
+        self.assertEqual(new_low["mu"], -0.7)
+        self.assertEqual(new_high["mu"], -0.69)
+
+
+if __name__ == "__main__":
+    unittest.main()

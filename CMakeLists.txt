@@ -41,3 +41,6 @@ add_test(NAME cli_reproduction
     --executable $<TARGET_FILE:dqmc_run>
     --output-dir ${CMAKE_CURRENT_BINARY_DIR}/cli-reproduction
     --baseline ${CMAKE_CURRENT_SOURCE_DIR}/tests/data/cli_reference)
+
+add_test(NAME analysis
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_analysis.py)
