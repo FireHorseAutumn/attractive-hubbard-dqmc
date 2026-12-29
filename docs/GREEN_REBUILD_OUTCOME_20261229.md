@@ -99,3 +99,28 @@ bound of `0.15` failed. The two-site geometry also does not implement the
 intended historical scan. No threshold has been relaxed and interval two has
 not advanced to shakedown use. Raw output is in
 `data/runs/green_cadence_20261229/response_gauge_trotter.log`.
+
+## Exhaustive-field gauge diagnosis and Trotter geometry
+
+Exhaustive summation over every auxiliary field proves that the small-system
+longitudinal residual is already present in the finite-Trotter estimator. It is
+not sampling noise and cannot distinguish the two rebuild cadences.
+
+| Slices | Enumerated response | Enumerated kinetic | Enumerated residual | Exact residual |
+|---:|---:|---:|---:|---:|
+| 1 | `0.20557409434919952` | `0.19847621004175572` | `0.0070978843074437914` | `-3.0531133177191805e-16` |
+| 2 | `0.39749285733010142` | `0.38201524425226213` | `0.015477613077839292` | `-9.9920072216264089e-16` |
+| 3 | `0.56685655872893581` | `0.54267705946820233` | `0.024179499260733484` | `-2.3314683517128287e-15` |
+| 4 | `0.71246230796339727` | `0.67981574608040629` | `0.032646561882990976` | `-2.6645352591003757e-15` |
+
+The exact three-site longitudinal response at `beta=8` is
+`1.2761329271029069`, with exact kinetic `1.2761329271029187`. This matches the
+historical `1.27613` Trotter table. The two-site probe used the wrong geometry
+for that comparison.
+
+The cadence gate must therefore test equality of default and candidate gauge
+residuals and contraction of the residual as `dtau` decreases. A zero-residual
+gate at finite `dtau` tests the known discretization bias in both paths. The
+upgraded shakedown keeps its independent zero-residual statistical gate at its
+fixed `dtau`; this diagnosis does not relax that gate. Raw exhaustive evidence
+is in `data/runs/green_cadence_20261229/gauge_exhaustive_probe.log`.
