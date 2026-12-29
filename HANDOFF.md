@@ -17,8 +17,9 @@ decreases. Production helicity-modulus and `Tc` calculations remain to be done.
 - **Current gate:** the two-slice Green rebuild cadence and bounded
   independent-run coordinator passed CTest 9/9. Independent-seed density
   calibration passed at `mu=-0.692232`. The predeclared upgraded shakedown is
-  next. Both old-cadence attempts ended during warmup without measurements or a
-  checkpoint. Production sizing and the production grid remain blocked.
+  running at source `5f993cd` with Green rebuild interval two. Both old-cadence
+  attempts ended during warmup without measurements or a checkpoint. Production
+  sizing and the production grid remain blocked.
 
 ### 2026-12-29 upgrade-first order
 
