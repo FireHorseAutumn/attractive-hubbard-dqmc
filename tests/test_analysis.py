@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "analysis"))
 
 import dqmc_stats
 import run_calibration
+import shakedown_report
 
 
 class StatisticsTests(unittest.TestCase):
@@ -132,6 +133,78 @@ class CalibrationTests(unittest.TestCase):
         )
         self.assertEqual(new_low["mu"], -0.7)
         self.assertEqual(new_high["mu"], -0.69)
+
+
+class ShakedownReportTests(unittest.TestCase):
+    def write_segments(
+        self, directory, density=0.5, gauge_offset=0.0, seed=20261231
+    ):
+        paths = []
+        for segment in range(2):
+            path = Path(directory) / f"segment_{segment}.jsonl"
+            header = {
+                "lx": 14,
+                "ly": 14,
+                "slices": 67,
+                "dtau": 0.1,
+                "beta": 6.7,
+                "U": 5,
+                "mu": -0.692232,
+                "seed": seed,
+                "warmup": 200,
+                "start_sweep": segment * 16,
+            }
+            with path.open("w", encoding="utf-8") as stream:
+                stream.write(json.dumps({"header": header}) + "\n")
+                for local_sweep in range(16):
+                    row = {
+                        "sweep": segment * 16 + local_sweep + 1,
+                        "density": density,
+                        "energy": -10.0,
+                        "double_occupancy": 0.2,
+                        "pair_structure": 2.0,
+                        "minus_kinetic_x": 0.8,
+                        "lambda_T_qy1": 0.4,
+                        "lambda_L_qx1": 0.8 + gauge_offset,
+                    }
+                    stream.write(json.dumps(row) + "\n")
+                stream.write('{"summary":{"measurements":16}}\n')
+            paths.append(path)
+        return paths
+
+    def report(self, paths):
+        return shakedown_report.build_report(
+            paths,
+            expected_segments=2,
+            sweeps_per_segment=16,
+            minimum_primary_ess=30.0,
+        )
+
+    def test_valid_segmented_shakedown(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report = self.report(self.write_segments(directory))
+        self.assertTrue(report["valid"], report["gates"])
+        self.assertTrue(report["production_sizing_authorized"])
+        self.assertEqual(report["measurements"], 32)
+        self.assertEqual(report["sizing"]["rho_s"]["measured_sweeps_for_target_ess"], 200)
+
+    def test_density_gate_cannot_be_relaxed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report = self.report(self.write_segments(directory, density=0.53))
+        self.assertFalse(report["gates"]["density_within_0p02"])
+        self.assertFalse(report["valid"])
+
+    def test_gauge_gate_requires_zero_interval(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report = self.report(self.write_segments(directory, gauge_offset=1.0))
+        self.assertFalse(report["gates"]["gauge_three_stderr_contains_zero"])
+        self.assertFalse(report["valid"])
+
+    def test_seed_is_checked_on_every_segment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report = self.report(self.write_segments(directory, seed=9))
+        self.assertFalse(report["gates"]["complete_finite_segmented_run"])
+        self.assertFalse(report["valid"])
 
 
 if __name__ == "__main__":
