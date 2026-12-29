@@ -70,6 +70,7 @@ void test_local_update() {
   params.abs_u = 2.0;
   params.mu = -0.2;
   params.dtau = 0.15;
+  params.green_rebuild_interval = params.slices + 1;
   params.recompute_after_sweep = false;
   dqmc::Solver solver(params);
 

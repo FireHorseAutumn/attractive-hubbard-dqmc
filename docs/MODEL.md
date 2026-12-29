@@ -136,10 +136,12 @@ avoids forming or directly inverting a long, ill-conditioned product. Equal-time
 Green functions use the corresponding cyclic LDR product and
 `inverse_identity_plus`, which computes `(I+A)^{-1}`.
 
-`Parameters::recompute_each_slice` is enabled by default. After each propagation
-step, the Green function is recomputed from the full stabilized product. This
-prevents update drift in long-slice runs; disabling it requires rerunning the
-response and convergence tests.
+`Parameters::green_rebuild_interval` defaults to one. After each scheduled
+propagation step, the Green function is recomputed from the full stabilized
+product. Rank-1 updates and propagation carry it between rebuilds. If the
+interval does not divide the slice count, `recompute_after_sweep` provides the
+boundary rebuild. The default prevents update drift in long-slice runs; any
+larger interval requires the drift, response, convergence, and checkpoint gates.
 
 The Kosterlitz–Thouless extraction locates the intersection of `ρ_s(T)` with
 `2T/π`. A pair-structure-factor finite-size estimate is an independent check

@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -70,10 +71,10 @@ class Reader {
 
 void Solver::save_checkpoint(const std::string& path,
                              std::uint64_t sweep_tag) const {
-  if (!params_.recompute_each_slice && !params_.recompute_after_sweep)
+  if (params_.slices % params_.green_rebuild_interval != 0 &&
+      !params_.recompute_after_sweep)
     throw std::runtime_error(
-        "checkpointing requires a recompute flag so the boundary Green "
-        "function is reproducible");
+        "checkpointing requires a boundary Green rebuild");
 
   std::string buffer;
   std::uint64_t hash = 14695981039346656037ULL;
@@ -87,9 +88,11 @@ void Solver::save_checkpoint(const std::string& path,
   put(buffer, hash, params_.mu);
   put(buffer, hash, params_.dtau);
   put(buffer, hash, params_.seed);
-  std::uint8_t flags = (params_.recompute_each_slice ? 1 : 0) |
-                       (params_.recompute_after_sweep ? 2 : 0);
-  put(buffer, hash, flags);
+  const std::uint32_t interval =
+      static_cast<std::uint32_t>(params_.green_rebuild_interval);
+  const std::uint8_t after_sweep = params_.recompute_after_sweep ? 1 : 0;
+  put(buffer, hash, interval);
+  put(buffer, hash, after_sweep);
   put(buffer, hash, accepted_);
   put(buffer, hash, attempted_);
   put(buffer, hash, sweep_tag);
@@ -139,7 +142,7 @@ Solver Solver::load_checkpoint(const std::string& path) {
   if (std::memcmp(magic, kMagic, sizeof(kMagic)) != 0)
     throw std::runtime_error("not a DQMC checkpoint");
   const std::uint32_t version = reader.get<std::uint32_t>();
-  if (version != checkpoint_version)
+  if (version != 1 && version != checkpoint_version)
     throw std::runtime_error("unsupported checkpoint version");
 
   Parameters params;
@@ -151,9 +154,24 @@ Solver Solver::load_checkpoint(const std::string& path) {
   params.mu = reader.get<double>();
   params.dtau = reader.get<double>();
   params.seed = reader.get<std::uint64_t>();
-  const std::uint8_t flags = reader.get<std::uint8_t>();
-  params.recompute_each_slice = (flags & 1) != 0;
-  params.recompute_after_sweep = (flags & 2) != 0;
+  if (version == 1) {
+    const std::uint8_t flags = reader.get<std::uint8_t>();
+    if ((flags & 0xfc) != 0)
+      throw std::runtime_error("unknown version-1 checkpoint flags");
+    params.green_rebuild_interval =
+        (flags & 1) != 0 ? 1 : params.slices + 1;
+    params.recompute_after_sweep = (flags & 2) != 0;
+  } else {
+    const std::uint32_t interval = reader.get<std::uint32_t>();
+    if (interval == 0 ||
+        interval > static_cast<std::uint32_t>(std::numeric_limits<int>::max()))
+      throw std::runtime_error("invalid checkpoint Green rebuild interval");
+    params.green_rebuild_interval = static_cast<int>(interval);
+    const std::uint8_t after_sweep = reader.get<std::uint8_t>();
+    if (after_sweep > 1)
+      throw std::runtime_error("invalid checkpoint after-sweep flag");
+    params.recompute_after_sweep = after_sweep != 0;
+  }
 
   Solver solver(params, UninitializedTag{});
   solver.accepted_ = reader.get<std::uint64_t>();

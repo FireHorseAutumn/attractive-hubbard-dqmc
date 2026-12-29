@@ -95,6 +95,25 @@ class StatisticsTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "non-finite"):
                 dqmc_stats.read_run(path)
 
+    def test_nonfinite_numerics_is_rejected(self):
+        row = {field: 1.0 for field in dqmc_stats.MEASUREMENT_FIELDS}
+        row["sweep"] = 1
+        numerics = {
+            "green_rebuilds": 1,
+            "green_drift_finite": 0,
+            "max_green_frobenius_drift": None,
+            "max_green_frobenius_drift_per_site": None,
+            "max_green_diagonal_drift": None,
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "bad_numerics.jsonl"
+            path.write_text(
+                json.dumps(row) + "\n" + json.dumps({"numerics": numerics}) + "\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "nonfinite Green drift"):
+                dqmc_stats.read_run(path)
+
 
 class CalibrationTests(unittest.TestCase):
     def test_tolerance_is_fixed(self):
@@ -137,7 +156,13 @@ class CalibrationTests(unittest.TestCase):
 
 class ShakedownReportTests(unittest.TestCase):
     def write_segments(
-        self, directory, density=0.5, gauge_offset=0.0, seed=20261231
+        self,
+        directory,
+        density=0.5,
+        gauge_offset=0.0,
+        seed=20261231,
+        green_interval=None,
+        green_drift=0.0,
     ):
         paths = []
         for segment in range(2):
@@ -154,6 +179,9 @@ class ShakedownReportTests(unittest.TestCase):
                 "warmup": 200,
                 "start_sweep": segment * 16,
             }
+            if green_interval is not None:
+                header["green_rebuild_interval"] = green_interval
+                header["recompute_after_sweep"] = 1
             with path.open("w", encoding="utf-8") as stream:
                 stream.write(json.dumps({"header": header}) + "\n")
                 for local_sweep in range(16):
@@ -169,15 +197,25 @@ class ShakedownReportTests(unittest.TestCase):
                     }
                     stream.write(json.dumps(row) + "\n")
                 stream.write('{"summary":{"measurements":16}}\n')
+                if green_interval is not None:
+                    numerics = {
+                        "green_rebuilds": 16,
+                        "green_drift_finite": 1,
+                        "max_green_frobenius_drift": green_drift * 196,
+                        "max_green_frobenius_drift_per_site": green_drift,
+                        "max_green_diagonal_drift": green_drift,
+                    }
+                    stream.write(json.dumps({"numerics": numerics}) + "\n")
             paths.append(path)
         return paths
 
-    def report(self, paths):
+    def report(self, paths, green_interval=None):
         return shakedown_report.build_report(
             paths,
             expected_segments=2,
             sweeps_per_segment=16,
             minimum_primary_ess=30.0,
+            green_rebuild_interval=green_interval,
         )
 
     def test_valid_segmented_shakedown(self):
@@ -203,6 +241,27 @@ class ShakedownReportTests(unittest.TestCase):
     def test_seed_is_checked_on_every_segment(self):
         with tempfile.TemporaryDirectory() as directory:
             report = self.report(self.write_segments(directory, seed=9))
+        self.assertFalse(report["gates"]["complete_finite_segmented_run"])
+        self.assertFalse(report["valid"])
+
+    def test_upgraded_numerics_and_drift_gate_pass(self):
+        with tempfile.TemporaryDirectory() as directory:
+            paths = self.write_segments(directory, green_interval=2, green_drift=1e-9)
+            report = self.report(paths, green_interval=2)
+        self.assertTrue(report["gates"]["green_drift_within_bounds"])
+        self.assertTrue(report["valid"], report["gates"])
+
+    def test_green_drift_gate_cannot_be_relaxed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            paths = self.write_segments(directory, green_interval=2, green_drift=3e-8)
+            report = self.report(paths, green_interval=2)
+        self.assertFalse(report["gates"]["green_drift_within_bounds"])
+        self.assertFalse(report["valid"])
+
+    def test_upgraded_interval_is_checked_on_every_segment(self):
+        with tempfile.TemporaryDirectory() as directory:
+            paths = self.write_segments(directory, green_interval=4, green_drift=1e-9)
+            report = self.report(paths, green_interval=2)
         self.assertFalse(report["gates"]["complete_finite_segmented_run"])
         self.assertFalse(report["valid"])
 

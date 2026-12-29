@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <optional>
 #include <stdexcept>
@@ -28,6 +29,8 @@ struct Options {
   std::uint64_t seed = 12345;
   int measure_every = 1;
   int checkpoint_every = 500;
+  int green_rebuild_interval = 1;
+  bool green_rebuild_interval_given = false;
   std::string checkpoint_path;
   std::string resume_path;
   std::string out_path;
@@ -38,10 +41,11 @@ struct Options {
                "usage: %s --lx N --ly N (--T temp | --beta beta) --sweeps N\n"
                "  [--dtau 0.1] [--U 5] [--mu mu | --density n]\n"
                "  [--warmup 1000] [--seed 12345] [--measure-every 1]\n"
+               "  [--green-rebuild-interval 1]\n"
                "  [--checkpoint FILE [--checkpoint-every 500]] [--resume FILE]\n"
                "  [--out FILE]\n"
-               "resume carries lattice, beta, dtau, U, mu, and seed from the "
-               "checkpoint; --sweeps counts additional sweeps\n",
+               "resume carries lattice, beta, dtau, U, mu, seed, and Green "
+               "cadence from the checkpoint; --sweeps counts additional sweeps\n",
                argv0);
   std::exit(2);
 }
@@ -67,13 +71,19 @@ Options parse(int argc, char** argv) {
     else if (arg == "--seed") opt.seed = std::stoull(next());
     else if (arg == "--measure-every") opt.measure_every = std::stoi(next());
     else if (arg == "--checkpoint-every") opt.checkpoint_every = std::stoi(next());
+    else if (arg == "--green-rebuild-interval") {
+      opt.green_rebuild_interval = std::stoi(next());
+      opt.green_rebuild_interval_given = true;
+    }
     else if (arg == "--checkpoint") opt.checkpoint_path = next();
     else if (arg == "--resume") opt.resume_path = next();
     else if (arg == "--out") opt.out_path = next();
     else usage(argv[0]);
   }
-  if (opt.sweeps <= 0 || opt.measure_every <= 0 || opt.checkpoint_every <= 0)
+  if (opt.sweeps <= 0 || opt.measure_every <= 0 || opt.checkpoint_every <= 0 ||
+      opt.green_rebuild_interval <= 0)
     usage(argv[0]);
+  if (!opt.resume_path.empty() && opt.green_rebuild_interval_given) usage(argv[0]);
   if (opt.resume_path.empty()) {
     if (opt.lx <= 0 || opt.ly <= 0) usage(argv[0]);
     if (opt.temperature <= 0.0 && opt.beta <= 0.0) usage(argv[0]);
@@ -159,6 +169,15 @@ Binning bin_series(const std::vector<double>& series) {
   return result;
 }
 
+void write_drift(std::ostream& out, const char* name, double value,
+                 bool drift_finite) {
+  out << ",\"" << name << "\":";
+  if (drift_finite && std::isfinite(value))
+    out << value;
+  else
+    out << "null";
+}
+
 void write_summary_entry(std::ostream& out, const char* name,
                          const std::vector<double>& series) {
   const Binning b = bin_series(series);
@@ -199,6 +218,7 @@ int run(const Options& opt, std::chrono::steady_clock::time_point wall_start) {
     params.dtau = opt.dtau;
     params.abs_u = opt.abs_u;
     params.seed = opt.seed;
+    params.green_rebuild_interval = opt.green_rebuild_interval;
     params.slices = static_cast<int>(beta / opt.dtau + 0.5);
     if (params.slices <= 0)
       throw std::invalid_argument("beta/dtau gives zero slices");
@@ -229,6 +249,8 @@ int run(const Options& opt, std::chrono::steady_clock::time_point wall_start) {
        << ",\"slices\":" << params.slices << ",\"dtau\":" << params.dtau
        << ",\"beta\":" << beta << ",\"U\":" << params.abs_u
        << ",\"mu\":" << params.mu << ",\"seed\":" << params.seed
+       << ",\"green_rebuild_interval\":" << params.green_rebuild_interval
+       << ",\"recompute_after_sweep\":" << params.recompute_after_sweep
        << ",\"warmup\":" << opt.warmup
        << ",\"start_sweep\":" << start_sweep << "}}\n";
 
@@ -268,6 +290,20 @@ int run(const Options& opt, std::chrono::steady_clock::time_point wall_start) {
     *out << "}}\n";
     out->flush();
   }
+
+  const bool drift_finite = solver->green_drift_finite();
+  *out << std::setprecision(17)
+       << "{\"numerics\":{\"green_rebuilds\":" << solver->green_rebuilds()
+       << ",\"green_drift_finite\":" << drift_finite;
+  write_drift(*out, "max_green_frobenius_drift",
+              solver->max_green_frobenius_drift(), drift_finite);
+  write_drift(*out, "max_green_frobenius_drift_per_site",
+              solver->max_green_frobenius_drift() / (params.lx * params.ly),
+              drift_finite);
+  write_drift(*out, "max_green_diagonal_drift",
+              solver->max_green_diagonal_drift(), drift_finite);
+  *out << "}}\n";
+  out->flush();
 
   const double wall = std::chrono::duration<double>(
       std::chrono::steady_clock::now() - wall_start).count();

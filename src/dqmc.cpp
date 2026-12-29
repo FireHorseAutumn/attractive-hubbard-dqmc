@@ -197,7 +197,8 @@ Solver::Solver(Parameters params, UninitializedTag)
 }
 
 void Solver::build_derived() {
-  if (nsites_ <= 0 || params_.slices <= 0 || params_.dtau <= 0.0)
+  if (nsites_ <= 0 || params_.slices <= 0 || params_.dtau <= 0.0 ||
+      params_.green_rebuild_interval <= 0)
     throw std::invalid_argument("invalid DQMC parameters");
   Eigen::SelfAdjointEigenSolver<Matrix> eigensolver(kinetic_);
   if (eigensolver.info() != Eigen::Success)
@@ -335,13 +336,43 @@ void Solver::propagate_to_next_slice(int slice) {
   green_.swap(scaled_scratch_);
 }
 
+void Solver::rebuild_green(int slice) {
+  Matrix stabilized = green_at_slice(slice);
+  const bool matrices_finite = green_.allFinite() && stabilized.allFinite();
+  double squared_drift = 0.0;
+  double diagonal_drift = 0.0;
+  for (int i = 0; i < nsites_; ++i) {
+    for (int j = 0; j < nsites_; ++j) {
+      const double difference = green_(i, j) - stabilized(i, j);
+      squared_drift += difference * difference;
+    }
+    diagonal_drift =
+        std::max(diagonal_drift, std::abs(green_(i, i) - stabilized(i, i)));
+  }
+  const double frobenius_drift = std::sqrt(squared_drift);
+  if (matrices_finite && std::isfinite(frobenius_drift) &&
+      std::isfinite(diagonal_drift)) {
+    max_green_frobenius_drift_ =
+        std::max(max_green_frobenius_drift_, frobenius_drift);
+    max_green_diagonal_drift_ =
+        std::max(max_green_diagonal_drift_, diagonal_drift);
+  } else {
+    green_drift_finite_ = false;
+  }
+  ++green_rebuilds_;
+  green_.swap(stabilized);
+}
+
 void Solver::sweep() {
   for (int l = 0; l < params_.slices; ++l) {
     for (int i = 0; i < nsites_; ++i) attempt_flip(i, l);
     propagate_to_next_slice(l);
-    if (params_.recompute_each_slice) green_ = green_at_slice((l + 1) % params_.slices);
+    if ((l + 1) % params_.green_rebuild_interval == 0)
+      rebuild_green((l + 1) % params_.slices);
   }
-  if (params_.recompute_after_sweep) green_ = green_at_slice(0);
+  if (params_.recompute_after_sweep &&
+      params_.slices % params_.green_rebuild_interval != 0)
+    rebuild_green(0);
 }
 
 double Solver::density() const {

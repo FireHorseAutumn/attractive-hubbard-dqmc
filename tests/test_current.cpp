@@ -3,7 +3,9 @@
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
+#include <numeric>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -33,6 +35,30 @@ void check_near(double actual, double expected, double tolerance,
     std::cerr << "FAIL: " << message << ": actual=" << actual
               << " expected=" << expected << " tolerance=" << tolerance << '\n';
   }
+}
+
+double stderr_of_mean(const std::vector<double>& values) {
+  if (values.size() < 2) return 0.0;
+  double mean = 0.0;
+  for (double value : values) mean += value;
+  mean /= values.size();
+  double variance = 0.0;
+  for (double value : values) variance += (value - mean) * (value - mean);
+  variance /= values.size() - 1;
+  return std::sqrt(variance / values.size());
+}
+
+double coarsest_blocked_stderr(std::vector<double> level) {
+  double result = stderr_of_mean(level);
+  while (level.size() / 2 >= 8) {
+    std::vector<double> next;
+    next.reserve(level.size() / 2);
+    for (std::size_t i = 0; i + 1 < level.size(); i += 2)
+      next.push_back(0.5 * (level[i] + level[i + 1]));
+    level = std::move(next);
+    result = stderr_of_mean(level);
+  }
+  return result;
 }
 
 void check_matrix_near(const dqmc::Matrix& actual, const dqmc::Matrix& expected,
@@ -124,7 +150,12 @@ void test_exhaustive_response() {
   }
 }
 
-void test_longitudinal_gauge() {
+struct GaugeSummary {
+  double residual;
+  double stderr;
+};
+
+GaugeSummary test_longitudinal_gauge(int interval) {
   dqmc::Parameters params;
   params.lx = 3;
   params.ly = 1;
@@ -133,6 +164,7 @@ void test_longitudinal_gauge() {
   params.mu = -0.3;
   params.dtau = 0.1;
   params.seed = 881;
+  params.green_rebuild_interval = interval;
   const auto exact = dqmc::exact_tiny_current_response(
       dqmc::square_lattice_kinetic(params.lx, params.ly, params.t, params.mu),
       params.abs_u, params.slices * params.dtau, params.t,
@@ -144,25 +176,34 @@ void test_longitudinal_gauge() {
   for (int i = 0; i < 2000; ++i) solver.sweep();
   double response = 0.0;
   double kinetic = 0.0;
+  std::vector<double> residuals;
+  residuals.reserve(10000);
   constexpr int count = 10000;
   for (int i = 0; i < count; ++i) {
     solver.sweep();
     const auto current = solver.current_response(1, 0);
     response += current.response;
     kinetic += current.minus_kinetic_x;
+    residuals.push_back(current.response - current.minus_kinetic_x);
   }
   response /= count;
   kinetic /= count;
+  const double residual_mean =
+      std::accumulate(residuals.begin(), residuals.end(), 0.0) / count;
+  const double residual_stderr = coarsest_blocked_stderr(residuals);
   check_near(response, kinetic, 0.03, "DQMC nonzero-longitudinal gauge identity");
   check_near(response, exact.response, 0.04,
              "DQMC nonzero-longitudinal response vs exact Kubo reference");
   check_near(kinetic, exact.minus_kinetic_x, 0.03,
              "DQMC longitudinal diamagnetic term vs exact reference");
-  std::cout << "longitudinal exact=" << exact.response
-            << " DQMC=" << response << " kinetic=" << kinetic << '\n';
+  std::cout << "interval=" << interval << " longitudinal exact=" << exact.response
+            << " DQMC=" << response << " kinetic=" << kinetic
+            << " gauge_residual=" << residual_mean
+            << " gauge_stderr=" << residual_stderr << '\n';
+  return {residual_mean, residual_stderr};
 }
 
-void test_transverse_response() {
+void test_transverse_response(int interval) {
   dqmc::Parameters params;
   params.lx = 2;
   params.ly = 2;
@@ -171,6 +212,7 @@ void test_transverse_response() {
   params.mu = -0.3;
   params.dtau = 0.1;
   params.seed = 918;
+  params.green_rebuild_interval = interval;
   const auto kinetic_matrix =
       dqmc::square_lattice_kinetic(params.lx, params.ly, params.t, params.mu);
   const auto exact = dqmc::exact_tiny_current_response(
@@ -204,19 +246,105 @@ void test_transverse_response() {
              "DQMC nonzero 2D momentum response vs exact Kubo reference");
   check_near(kinetic, exact.minus_kinetic_x, 0.03,
              "DQMC 2D diamagnetic term vs exact reference");
-  std::cout << "2D transverse exact=" << exact.response
+  std::cout << "interval=" << interval << " 2D transverse exact=" << exact.response
             << " DQMC=" << response << "; 2D nonzero exact="
             << exact_nonzero.response << " DQMC=" << response_nonzero
             << "; kinetic=" << kinetic << '\n';
 }
 
+void test_trotter_convergence(int interval) {
+  double previous_error = 0.0;
+  double previous_residual = 0.0;
+  for (int slices : {40, 80, 160}) {
+    dqmc::Parameters params;
+    params.lx = 3;
+    params.ly = 1;
+    params.slices = slices;
+    params.abs_u = 2.0;
+    params.mu = -0.3;
+    params.dtau = 8.0 / slices;
+    params.seed = 20261300 + slices;
+    params.green_rebuild_interval = interval;
+    const auto exact = dqmc::exact_tiny_current_response(
+        dqmc::square_lattice_kinetic(params.lx, params.ly, params.t, params.mu),
+        params.abs_u, 8.0, params.t, params.lx, params.ly, 1, 0);
+    dqmc::Solver solver(params);
+    for (int i = 0; i < 1000; ++i) solver.sweep();
+    double mean = 0.0;
+    double m2 = 0.0;
+    double residual_mean = 0.0;
+    double residual_m2 = 0.0;
+    constexpr int count = 4000;
+    for (int i = 0; i < count; ++i) {
+      solver.sweep();
+      const auto current = solver.current_response(1, 0);
+      const double delta = current.response - mean;
+      mean += delta / (i + 1);
+      m2 += delta * (current.response - mean);
+      const double residual = current.response - current.minus_kinetic_x;
+      const double residual_delta = residual - residual_mean;
+      residual_mean += residual_delta / (i + 1);
+      residual_m2 += residual_delta * (residual - residual_mean);
+    }
+    const double stderr = std::sqrt((m2 / (count - 1)) / count);
+    const double residual_stderr =
+        std::sqrt((residual_m2 / (count - 1)) / count);
+    const double error = std::abs(mean - exact.response);
+    const double residual_error = std::abs(residual_mean);
+    const double tolerance = slices == 40 ? 0.15 : (slices == 80 ? 0.06 : 0.03);
+    check_near(mean, exact.response, tolerance,
+               "Trotter response M=" + std::to_string(slices));
+    check(std::isfinite(stderr) && stderr > 0.0,
+          "finite positive Trotter standard error");
+    if (previous_error > 0.0)
+      check(error < previous_error,
+            "Trotter absolute error decreases at M=" + std::to_string(slices));
+    if (previous_residual > 0.0)
+      check(residual_error < previous_residual,
+            "Trotter gauge residual contracts at M=" + std::to_string(slices));
+    std::cout << "interval=" << interval << " Trotter M=" << slices
+              << " exact=" << exact.response << " DQMC=" << mean
+              << " stderr=" << stderr << " absolute_error=" << error
+              << " gauge_residual=" << residual_mean
+              << " gauge_stderr=" << residual_stderr << '\n';
+    previous_error = error;
+    previous_residual = residual_error;
+  }
+}
+
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+  if (argc > 2) {
+    std::cerr << "usage: test_current [green_rebuild_interval]\n";
+    return EXIT_FAILURE;
+  }
+  int interval = 1;
+  if (argc == 2) {
+    try {
+      std::size_t used = 0;
+      interval = std::stoi(argv[1], &used);
+      if (used != std::string(argv[1]).size() || interval <= 0)
+        throw std::invalid_argument("invalid interval");
+    } catch (const std::exception&) {
+      std::cerr << "invalid Green rebuild interval\n";
+      return EXIT_FAILURE;
+    }
+  }
   test_inverse_helpers();
   test_exhaustive_response();
-  test_longitudinal_gauge();
-  test_transverse_response();
+  const GaugeSummary control = test_longitudinal_gauge(1);
+  const GaugeSummary candidate =
+      interval == 1 ? control : test_longitudinal_gauge(interval);
+  if (interval > 1) {
+    const double combined =
+        3.0 * std::sqrt(control.stderr * control.stderr +
+                        candidate.stderr * candidate.stderr);
+    check_near(candidate.residual, control.residual, combined,
+               "cadence preserves the longitudinal gauge residual");
+  }
+  test_transverse_response(interval);
+  if (interval > 1) test_trotter_convergence(interval);
   if (failures == 0) std::cout << "All current-response tests passed.\n";
   return failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

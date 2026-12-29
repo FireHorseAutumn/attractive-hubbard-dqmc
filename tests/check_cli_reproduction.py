@@ -70,8 +70,12 @@ def read_run(path, start_sweep, sweeps):
     if not lines or any(not line.endswith("\n") for line in lines):
         raise AssertionError(f"{path}: every record must end with a newline")
     records = [json.loads(line) for line in lines]
-    if set(records[0]) != {"header"} or set(records[-1]) != {"summary"}:
-        raise AssertionError(f"{path}: missing header or summary")
+    if (
+        set(records[0]) != {"header"}
+        or set(records[-2]) != {"summary"}
+        or set(records[-1]) != {"numerics"}
+    ):
+        raise AssertionError(f"{path}: missing header, summary, or numerics")
 
     expected_header = {
         "lx": 2,
@@ -82,13 +86,15 @@ def read_run(path, start_sweep, sweeps):
         "U": 4.0,
         "mu": 0.25,
         "seed": 20261225,
+        "green_rebuild_interval": 1,
+        "recompute_after_sweep": 1,
         "warmup": 4,
         "start_sweep": start_sweep,
     }
     if records[0]["header"] != expected_header:
         raise AssertionError(f"{path}: unexpected header {records[0]['header']}")
 
-    measurement_lines = lines[1:-1]
+    measurement_lines = lines[1:-2]
     measurements = [json.loads(line) for line in measurement_lines]
     expected_sweeps = [
         start_sweep + index + 1
@@ -118,7 +124,7 @@ def read_run(path, start_sweep, sweeps):
         if not math.isfinite(stiffness) or not math.isfinite(gauge_residual):
             raise AssertionError(f"{path}: non-finite derived observable")
 
-    summary = records[-1]["summary"]
+    summary = records[-2]["summary"]
     if set(summary) != {"measurements", *SUMMARY_CHANNELS}:
         raise AssertionError(f"{path}: incorrect summary fields {set(summary)}")
     if summary["measurements"] != len(measurements):
@@ -135,6 +141,27 @@ def read_run(path, start_sweep, sweeps):
         close(statistics["stderr_binned"], binned, f"{path}: {channel} binned stderr")
         if statistics["bin_size"] != bin_size:
             raise AssertionError(f"{path}: incorrect {channel} bin size")
+    numerics = records[-1]["numerics"]
+    expected_numerics = {
+        "green_rebuilds",
+        "green_drift_finite",
+        "max_green_frobenius_drift",
+        "max_green_frobenius_drift_per_site",
+        "max_green_diagonal_drift",
+    }
+    if set(numerics) != expected_numerics:
+        raise AssertionError(f"{path}: incorrect numerics fields {set(numerics)}")
+    expected_rebuilds = 10 * (sweeps + (4 if start_sweep == 0 else 0))
+    if numerics["green_rebuilds"] != expected_rebuilds:
+        raise AssertionError(f"{path}: incorrect Green rebuild count")
+    if numerics["green_drift_finite"] != 1:
+        raise AssertionError(f"{path}: nonfinite Green drift")
+    for name in expected_numerics - {"green_rebuilds", "green_drift_finite"}:
+        value = numerics[name]
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise AssertionError(f"{path}: non-numeric {name}")
+        if not math.isfinite(value) or value < 0.0:
+            raise AssertionError(f"{path}: invalid {name} {value}")
     return measurement_lines
 
 
@@ -170,6 +197,10 @@ def main():
         "split.chk",
         "resumed.jsonl",
         "resumed.chk",
+        "extended.jsonl",
+        "extended.chk",
+        "legacy_resumed.jsonl",
+        "legacy_resumed.chk",
     )
     for name in names:
         (args.output_dir / name).unlink(missing_ok=True)
@@ -202,6 +233,28 @@ def main():
         "--checkpoint-every", "7",
         "--out", path("resumed.jsonl"),
     ])
+    run(executable, [
+        *common_arguments(),
+        "--sweeps", str(TOTAL_SWEEPS + 4),
+        "--checkpoint", path("extended.chk"),
+        "--checkpoint-every", "7",
+        "--out", path("extended.jsonl"),
+    ])
+    if args.baseline is None:
+        raise AssertionError("a baseline directory is required for version-1 continuation")
+    legacy_checkpoint = args.baseline / "checkpoint_v1.bin"
+    legacy_bytes = legacy_checkpoint.read_bytes()
+    run(executable, [
+        "--resume", legacy_checkpoint,
+        "--sweeps", "4",
+        "--warmup", "4",
+        "--measure-every", str(MEASURE_EVERY),
+        "--checkpoint", path("legacy_resumed.chk"),
+        "--checkpoint-every", "3",
+        "--out", path("legacy_resumed.jsonl"),
+    ])
+    if legacy_checkpoint.read_bytes() != legacy_bytes:
+        raise AssertionError("version-1 checkpoint input was modified")
 
     full_measurements = read_run(path("full.jsonl"), 0, TOTAL_SWEEPS)
     repeat_measurements = read_run(path("repeat.jsonl"), 0, TOTAL_SWEEPS)
@@ -209,6 +262,12 @@ def main():
     resumed_measurements = read_run(
         path("resumed.jsonl"), SPLIT_SWEEP, TOTAL_SWEEPS - SPLIT_SWEEP
     )
+    extended_measurements = read_run(path("extended.jsonl"), 0, TOTAL_SWEEPS + 4)
+    legacy_measurements = read_run(path("legacy_resumed.jsonl"), TOTAL_SWEEPS, 4)
+    if full_measurements + legacy_measurements != extended_measurements:
+        raise AssertionError("version-1 checkpoint continuation changed the trajectory")
+    if path("extended.chk").read_bytes() != path("legacy_resumed.chk").read_bytes():
+        raise AssertionError("version-1 continuation changed the final checkpoint")
     if full_measurements != repeat_measurements:
         raise AssertionError("repeated measurement records differ")
     if full_measurements != split_measurements + resumed_measurements:
@@ -222,6 +281,11 @@ def main():
     if args.baseline is not None:
         baseline_jsonl = args.baseline / "trajectory.jsonl"
         baseline_checkpoint = args.baseline / "checkpoint.bin"
+        legacy_trajectory = args.baseline / "trajectory_v1.jsonl"
+        full_lines = path("full.jsonl").read_text().splitlines(keepends=True)
+        legacy_lines = legacy_trajectory.read_text().splitlines(keepends=True)
+        if full_lines[1:-1] != legacy_lines[1:]:
+            raise AssertionError("default-interval measurements or summary changed")
         if path("full.jsonl").read_bytes() != baseline_jsonl.read_bytes():
             raise AssertionError(
                 f"deterministic JSONL changed; review and update {baseline_jsonl} deliberately"
@@ -234,7 +298,9 @@ def main():
     print("PASS JSONL schema, finite observables, and summary consistency")
     print("PASS repeated-run JSONL and checkpoint byte equality")
     print("PASS uninterrupted versus checkpoint/resumed trajectory equality")
+    print("PASS version-1 checkpoint continuation and final checkpoint equality")
     if args.baseline is not None:
+        print("PASS default-interval measurement and summary compatibility")
         print(f"PASS committed baseline comparison: {args.baseline}")
 
 

@@ -1,4 +1,4 @@
-{"header":{"lx":2,"ly":2,"slices":10,"dtau":0.2,"beta":2,"U":4,"mu":0.25,"seed":20261225,"warmup":4,"start_sweep":0}}
+{"header":{"lx":2,"ly":2,"slices":10,"dtau":0.2,"beta":2,"U":4,"mu":0.25,"seed":20261225,"green_rebuild_interval":1,"recompute_after_sweep":1,"warmup":4,"start_sweep":0}}
 {"sweep":1,"density":1.45525,"energy":-10.013,"double_occupancy":0.600965,"pair_structure":1.20587,"minus_kinetic_x":0.817547,"lambda_T_qy1":0,"lambda_L_qx1":0.886705}
 {"sweep":3,"density":1.49102,"energy":-9.50211,"double_occupancy":0.631335,"pair_structure":1.0668,"minus_kinetic_x":0.561743,"lambda_T_qy1":0,"lambda_L_qx1":0.642198}
 {"sweep":5,"density":0.995466,"energy":-11.0238,"double_occupancy":0.358703,"pair_structure":1.30168,"minus_kinetic_x":0.739135,"lambda_T_qy1":0,"lambda_L_qx1":0.833634}
@@ -12,3 +12,4 @@
 {"sweep":21,"density":1.02055,"energy":-10.1647,"double_occupancy":0.387678,"pair_structure":1.04256,"minus_kinetic_x":1.04099,"lambda_T_qy1":0,"lambda_L_qx1":1.10367}
 {"sweep":23,"density":1.02754,"energy":-10.2169,"double_occupancy":0.400128,"pair_structure":1.01437,"minus_kinetic_x":0.895781,"lambda_T_qy1":0,"lambda_L_qx1":0.973201}
 {"summary":{"measurements":12,"density":{"mean":1.20307,"stderr_naive":0.0612396,"stderr_binned":0.0612396,"bin_size":1},"minus_kinetic_x":{"mean":0.861936,"stderr_naive":0.0536781,"stderr_binned":0.0536781,"bin_size":1},"lambda_T_qy1":{"mean":0,"stderr_naive":0,"stderr_binned":0,"bin_size":1},"lambda_L_qx1":{"mean":0.997517,"stderr_naive":0.0807493,"stderr_binned":0.0807493,"bin_size":1}}}
+{"numerics":{"green_rebuilds":280,"green_drift_finite":1,"max_green_frobenius_drift":5.5851609192459894e-15,"max_green_frobenius_drift_per_site":1.3962902298114974e-15,"max_green_diagonal_drift":2.3314683517128287e-15}}

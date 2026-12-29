@@ -25,11 +25,17 @@ add_executable(test_current tests/test_current.cpp)
 target_link_libraries(test_current PRIVATE dqmc_core)
 target_compile_options(test_current PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME current COMMAND test_current)
+add_test(NAME current_cadence COMMAND test_current 2)
 
 add_executable(test_checkpoint tests/test_checkpoint.cpp)
 target_link_libraries(test_checkpoint PRIVATE dqmc_core)
 target_compile_options(test_checkpoint PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME checkpoint COMMAND test_checkpoint)
+
+add_executable(test_cadence tests/test_cadence.cpp)
+target_link_libraries(test_cadence PRIVATE dqmc_core)
+target_compile_options(test_cadence PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME cadence_drift COMMAND test_cadence)
 
 add_executable(dqmc_run src/dqmc_run.cpp)
 target_link_libraries(dqmc_run PRIVATE dqmc_core)

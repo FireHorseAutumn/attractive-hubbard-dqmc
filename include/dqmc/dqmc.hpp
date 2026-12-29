@@ -38,7 +38,7 @@ struct Parameters {
   double mu = 0.0;
   double dtau = 0.1;
   std::uint64_t seed = 12345;
-  bool recompute_each_slice = true;
+  int green_rebuild_interval = 1;
   bool recompute_after_sweep = true;
 };
 
@@ -66,11 +66,11 @@ public:
   double minus_kinetic_x() const;
   CurrentResult current_response(int qx, int qy) const;
 
-  // Checkpoints are valid at sweep boundaries. Saving requires at least one
-  // recompute flag so the boundary Green function is a pure function of the
-  // stored state. The format is native-endian and versioned; a trailing
-  // checksum covers the whole payload.
-  static constexpr std::uint32_t checkpoint_version = 1;
+  // Checkpoints are valid at sweep boundaries. Saving requires a boundary
+  // rebuild so the Green function is a pure function of the stored state. The
+  // format is native-endian and versioned; a trailing checksum covers the
+  // whole payload. Version-1 checkpoints remain readable.
+  static constexpr std::uint32_t checkpoint_version = 2;
   void save_checkpoint(const std::string& path, std::uint64_t sweep_tag) const;
   static Solver load_checkpoint(const std::string& path);
   std::uint64_t sweep_tag() const { return sweep_tag_; }
@@ -84,6 +84,10 @@ public:
   double lambda() const { return lambda_; }
   std::uint64_t accepted() const { return accepted_; }
   std::uint64_t attempted() const { return attempted_; }
+  std::uint64_t green_rebuilds() const { return green_rebuilds_; }
+  double max_green_frobenius_drift() const { return max_green_frobenius_drift_; }
+  double max_green_diagonal_drift() const { return max_green_diagonal_drift_; }
+  bool green_drift_finite() const { return green_drift_finite_; }
   const Parameters& params() const { return params_; }
 
 private:
@@ -113,8 +117,13 @@ private:
   std::uint64_t accepted_ = 0;
   std::uint64_t attempted_ = 0;
   std::uint64_t sweep_tag_ = 0;
+  std::uint64_t green_rebuilds_ = 0;
+  double max_green_frobenius_drift_ = 0.0;
+  double max_green_diagonal_drift_ = 0.0;
+  bool green_drift_finite_ = true;
 
   void rebuild_bmatrices();
+  void rebuild_green(int slice);
   void propagate_to_next_slice(int slice);
   double attempt_flip(int site, int slice);
 };

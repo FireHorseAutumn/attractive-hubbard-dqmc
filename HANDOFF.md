@@ -3,7 +3,8 @@
 Updated 2026-12-25.
 
 The determinant core, connected current-response path, checkpoint integrity,
-and deterministic CLI reproduction pass CTest 4/4. Long-slice responses are
+Green rebuild-cadence validation, and deterministic CLI reproduction pass CTest
+7/7. Long-slice responses are
 finite, and the beta=8 response approaches the exact reference as dtau
 decreases. Production helicity-modulus and `Tc` calculations remain to be done.
 
@@ -132,8 +133,8 @@ current tests, and inverse column permutation in one-shot LDR reconstruction.
   40-factor reconstruction test passes at `1e-10` tolerance.
 - `green_at_slice` uses the same stabilized decomposition. Green recomputation
   after every slice is enabled by default through
-  `Parameters::recompute_each_slice`; the previous update-only path drifted in
-  long-slice runs.
+  `Parameters::green_rebuild_interval = 1`; larger intervals retain rank-1
+  updates between scheduled rebuilds and require the cadence validation gates.
 
 ## Connected current response
 
@@ -214,8 +215,8 @@ exact agreement at every Trotter step.
    double occupancy, pair structure, -<K_x> after every sweep), that
    counters and the sweep tag round-trip, and that a flipped payload byte
    or bad magic is rejected. Checkpoints are valid at sweep boundaries and
-   saving requires at least one recompute flag (the boundary Green function
-   must be a pure function of the stored state). The production driver is
+   saving requires a boundary Green rebuild so the Green function is a pure
+   function of the stored state. The production driver is
    `src/dqmc_run.cpp` (`build/dqmc_run`): lattice/beta-or-T/dtau/U/seed,
    `--mu` or `--density` (bisection calibration, coarse-grained on small
    lattices), warmup/sweeps/measure-every, `--checkpoint`/

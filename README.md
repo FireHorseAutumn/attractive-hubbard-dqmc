@@ -10,7 +10,7 @@ The reproduction target is Fontenele et al., Phys. Rev. B 105, 184502 (2022), at
 
 ## What has been checked
 
-The determinant updates, exact small-system references, pairing observables, chemical-potential calibration, current response, and deterministic CLI reproduction pass CTest 4/4. Versioned, checksummed checkpoints reproduce an uninterrupted trajectory bitwise after resume.
+The determinant updates, exact small-system references, pairing observables, chemical-potential calibration, current response, Green rebuild-cadence validation, and deterministic CLI reproduction pass CTest 7/7. Versioned, checksummed checkpoints reproduce an uninterrupted trajectory bitwise after resume.
 
 The CLI reproduction gate runs a fixed `2 x 2` experiment twice and compares its JSONL and final checkpoint byte-for-byte. It also checks a split/checkpoint-resumed run against the uninterrupted measurement records, validates the JSONL schema and summaries, and compares both artifacts with `tests/data/cli_reference/`.
 

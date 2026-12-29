@@ -16,6 +16,35 @@ CHANNELS = (
     "lambda_L_qx1",
 )
 MEASUREMENT_FIELDS = {"sweep", *CHANNELS}
+NUMERICS_FIELDS = {
+    "green_rebuilds",
+    "green_drift_finite",
+    "max_green_frobenius_drift",
+    "max_green_frobenius_drift_per_site",
+    "max_green_diagonal_drift",
+}
+
+
+def validate_numerics(value, path, line_number):
+    if set(value) != NUMERICS_FIELDS:
+        raise ValueError(f"{path}:{line_number}: invalid numerics fields")
+    rebuilds = value["green_rebuilds"]
+    if isinstance(rebuilds, bool) or not isinstance(rebuilds, int) or rebuilds < 0:
+        raise ValueError(f"{path}:{line_number}: invalid Green rebuild count")
+    finite = value["green_drift_finite"]
+    if isinstance(finite, bool) or finite not in (0, 1):
+        raise ValueError(f"{path}:{line_number}: invalid drift status")
+    if finite != 1:
+        raise ValueError(f"{path}:{line_number}: nonfinite Green drift")
+    for name in NUMERICS_FIELDS - {"green_rebuilds", "green_drift_finite"}:
+        drift = value[name]
+        if (
+            isinstance(drift, bool)
+            or not isinstance(drift, (int, float))
+            or not math.isfinite(drift)
+            or drift < 0.0
+        ):
+            raise ValueError(f"{path}:{line_number}: invalid {name}")
 
 
 def sample_statistics(values):
@@ -141,6 +170,7 @@ def read_run(path):
     headers = []
     measurements = []
     summaries = []
+    numerics = []
     with Path(path).open(encoding="utf-8") as stream:
         for line_number, line in enumerate(stream, start=1):
             if not line.strip():
@@ -151,6 +181,10 @@ def read_run(path):
                 continue
             if set(record) == {"summary"}:
                 summaries.append(record["summary"])
+                continue
+            if set(record) == {"numerics"}:
+                validate_numerics(record["numerics"], path, line_number)
+                numerics.append(record["numerics"])
                 continue
             if set(record) != MEASUREMENT_FIELDS:
                 raise ValueError(f"{path}:{line_number}: invalid measurement fields")
@@ -164,7 +198,12 @@ def read_run(path):
             measurements.append(record)
     if not measurements:
         raise ValueError(f"{path}: no measurements")
-    return {"headers": headers, "measurements": measurements, "summaries": summaries}
+    return {
+        "headers": headers,
+        "measurements": measurements,
+        "summaries": summaries,
+        "numerics": numerics,
+    }
 
 
 def analyze_run(path):
@@ -186,6 +225,7 @@ def analyze_run(path):
         "file": str(path),
         "headers": run["headers"],
         "summary_records": len(run["summaries"]),
+        "numerics": run["numerics"],
         "channels": channels,
     }
 

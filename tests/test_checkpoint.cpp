@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <iostream>
 #include <string>
@@ -52,27 +53,41 @@ bool same_sample(const Sample& a, const Sample& b) {
          a.minus_kinetic_x == b.minus_kinetic_x;
 }
 
-void bitwise_trajectory(const std::string& path) {
+bool same_matrix_bits(const dqmc::Matrix& a, const dqmc::Matrix& b) {
+  return a.rows() == b.rows() && a.cols() == b.cols() &&
+         std::memcmp(a.data(), b.data(), sizeof(double) * a.size()) == 0;
+}
+
+void bitwise_trajectory(const std::string& path, int interval,
+                        bool recompute_after_sweep, const std::string& name) {
   const int total = 30;
   const int split = 12;
+  dqmc::Parameters params = test_params();
+  params.green_rebuild_interval = interval;
+  params.recompute_after_sweep = recompute_after_sweep;
 
-  dqmc::Solver uninterrupted(test_params());
+  dqmc::Solver uninterrupted(params);
   std::vector<Sample> reference;
   for (int i = 0; i < total; ++i) {
     uninterrupted.sweep();
     reference.push_back(sample(uninterrupted));
   }
 
-  dqmc::Solver first(test_params());
+  dqmc::Solver first(params);
   for (int i = 0; i < split; ++i) first.sweep();
   first.save_checkpoint(path, split);
 
   dqmc::Solver resumed = dqmc::Solver::load_checkpoint(path);
+  check(same_matrix_bits(resumed.green(), first.green()),
+        name + ": boundary Green is bitwise identical after loading");
+  check(resumed.params().green_rebuild_interval == interval &&
+            resumed.params().recompute_after_sweep == recompute_after_sweep,
+        name + ": Green cadence survives the round trip");
   check(resumed.accepted() == first.accepted() &&
             resumed.attempted() == first.attempted(),
-        "counters survive the round trip");
+        name + ": counters survive the round trip");
   check(resumed.sweep_tag() == static_cast<std::uint64_t>(split),
-        "sweep tag survives the round trip");
+        name + ": sweep tag survives the round trip");
 
   bool identical = true;
   for (int i = split; i < total; ++i) {
@@ -80,11 +95,11 @@ void bitwise_trajectory(const std::string& path) {
     if (!same_sample(sample(resumed), reference[static_cast<size_t>(i)]))
       identical = false;
   }
-  check(identical, "resumed trajectory is bitwise identical");
+  check(identical, name + ": resumed trajectory is bitwise identical");
 
   check(resumed.accepted() == uninterrupted.accepted() &&
             resumed.attempted() == uninterrupted.attempted(),
-        "final counters match the uninterrupted run");
+        name + ": final counters match the uninterrupted run");
 }
 
 void tamper_rejection(const std::string& path) {
@@ -128,7 +143,7 @@ void tamper_rejection(const std::string& path) {
 
 void save_guard(const std::string& path) {
   dqmc::Parameters params = test_params();
-  params.recompute_each_slice = false;
+  params.green_rebuild_interval = 5;
   params.recompute_after_sweep = false;
   dqmc::Solver solver(params);
   bool threw = false;
@@ -137,14 +152,17 @@ void save_guard(const std::string& path) {
   } catch (const std::runtime_error&) {
     threw = true;
   }
-  check(threw, "save without recompute flags is refused");
+  check(threw, "save without a boundary Green rebuild is refused");
 }
 
 }  // namespace
 
 int main() {
   const std::string path = "test_checkpoint.bin";
-  bitwise_trajectory(path);
+  bitwise_trajectory(path, 1, true, "interval one");
+  bitwise_trajectory(path, 5, true, "nondivisor interval with boundary rebuild");
+  bitwise_trajectory(path, test_params().slices, false,
+                     "per-sweep interval without a duplicate rebuild");
   tamper_rejection(path);
   save_guard(path);
   std::remove(path.c_str());

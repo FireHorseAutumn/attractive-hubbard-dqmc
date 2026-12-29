@@ -48,7 +48,12 @@ def split_half_summary(values):
     }
 
 
-def expected_header(header, segment_index, sweeps_per_segment=SWEEPS_PER_SEGMENT):
+def expected_header(
+    header,
+    segment_index,
+    sweeps_per_segment=SWEEPS_PER_SEGMENT,
+    green_rebuild_interval=None,
+):
     expected = {
         "lx": 14,
         "ly": 14,
@@ -61,6 +66,9 @@ def expected_header(header, segment_index, sweeps_per_segment=SWEEPS_PER_SEGMENT
         "warmup": EXPECTED_WARMUP,
         "start_sweep": segment_index * sweeps_per_segment,
     }
+    if green_rebuild_interval is not None:
+        expected["green_rebuild_interval"] = green_rebuild_interval
+        expected["recompute_after_sweep"] = 1
     return all(
         key in header
         and math.isclose(header[key], value, rel_tol=0.0, abs_tol=1e-10)
@@ -74,6 +82,8 @@ def build_report(
     sweeps_per_segment=SWEEPS_PER_SEGMENT,
     minimum_primary_ess=MINIMUM_PRIMARY_ESS,
     production_target_ess=PRODUCTION_TARGET_ESS,
+    green_rebuild_interval=None,
+    maximum_green_drift=2e-8,
 ):
     runs = [read_run(path) for path in paths]
     headers = [run["headers"] for run in runs]
@@ -85,7 +95,12 @@ def build_report(
 
     headers_valid = len(runs) == expected_segments and all(
         len(segment_headers) == 1
-        and expected_header(segment_headers[0], segment_index, sweeps_per_segment)
+        and expected_header(
+            segment_headers[0],
+            segment_index,
+            sweeps_per_segment,
+            green_rebuild_interval,
+        )
         for segment_index, segment_headers in enumerate(headers)
     )
     expected_sweeps = list(range(1, expected_measurements + 1))
@@ -109,8 +124,21 @@ def build_report(
     stationarity_passes = all(
         split_halves[name]["within_three_stderr"] for name in ("density", "rho_s")
     )
+    numerics = [run["numerics"] for run in runs]
+    green_drift_passes = green_rebuild_interval is None or (
+        len(runs) == expected_segments
+        and all(
+            len(records) == 1
+            and records[0]["green_rebuilds"] > 0
+            and records[0]["max_green_frobenius_drift_per_site"]
+            <= maximum_green_drift
+            and records[0]["max_green_diagonal_drift"] <= maximum_green_drift
+            for records in numerics
+        )
+    )
     gates = {
         "complete_finite_segmented_run": completeness,
+        "green_drift_within_bounds": green_drift_passes,
         "density_within_0p02": density_interval_passes,
         "gauge_three_stderr_contains_zero": gauge_passes,
         "all_autocorrelation_windows_converged": autocorrelation_converged,
@@ -129,6 +157,9 @@ def build_report(
     return {
         "files": [str(path) for path in paths],
         "headers": headers,
+        "numerics": numerics,
+        "green_rebuild_interval": green_rebuild_interval,
+        "maximum_green_drift": maximum_green_drift,
         "expected_segments": expected_segments,
         "sweeps_per_segment": sweeps_per_segment,
         "measurements": len(rows),
@@ -146,8 +177,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("segments", nargs="+", type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--green-rebuild-interval", type=int)
     args = parser.parse_args()
-    report = build_report(args.segments)
+    report = build_report(
+        args.segments, green_rebuild_interval=args.green_rebuild_interval
+    )
     with args.output.open("x", encoding="utf-8") as stream:
         json.dump(report, stream, indent=2, sort_keys=True, allow_nan=False)
         stream.write("\n")
