@@ -51,3 +51,21 @@ cannot select a production cadence. Before another selection run, the protocol
 must define a per-site Frobenius metric and retain the raw values. The diagonal
 bound remains independent of matrix dimension. No interval has advanced through
 the response or Trotter gates.
+
+## Per-site scan selects interval two
+
+The repeated scan used sticky nonfinite detection and the declared per-site
+Frobenius metric. Interval two is the largest passing interval. Its worst
+per-site Frobenius drift was `5.8136396971873834e-09`, and its worst maximum
+diagonal drift was `8.6308045155192303e-09`. Interval one also passed, with
+maxima `7.7734159628955875e-09` and `1.103364999366363e-08`.
+
+Interval four failed on `L=14`, seed `20261231`: per-site Frobenius drift was
+`5.5680959669717086e-08`, and maximum diagonal drift was
+`3.3354307454880328e-08`. Both exceed the unchanged `2e-8` bounds. Larger
+intervals also failed. All 36 case results and rebuild counts are preserved in
+`data/runs/green_cadence_20261229/interval_scan_per_site.log`.
+
+Interval two now advances to the default-versus-cadence response, blocked gauge,
+Trotter-convergence, and deterministic fixture gates. Shakedown use remains
+blocked until those gates pass and their values are recorded.
