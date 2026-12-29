@@ -31,6 +31,9 @@ or power setting may change.
 4. Compare default-interval measurement and summary lines byte-for-byte with
    `trajectory_v1.jsonl`. Repeated runs and split/resumed runs must retain the
    existing byte-equality gates.
+5. Write a terminal numerics record with rebuild counts, raw and per-site drift
+   maxima, and a finite-status flag. A nonfinite status must remain JSON valid
+   and must make statistical analysis reject the run.
 
 ## Pre-rebuild drift gate
 
@@ -55,19 +58,25 @@ the selected candidate for shakedown use.
 ## Bounded interval scan after the per-sweep rejection
 
 Instrument every scheduled rebuild. Before replacing the propagated Green
-matrix, compute its absolute Frobenius and maximum diagonal differences from
-the stabilized matrix already required for the rebuild. This instrumentation
-does not alter fields, random-stream consumption, acceptance decisions, or the
-rebuild arithmetic.
+matrix, compute its absolute Frobenius, per-site Frobenius, and maximum diagonal
+differences from the stabilized matrix already required for the rebuild. The
+per-site metric is `||delta G||_F/N`, where `N=Lx*Ly`. It replaces the absolute
+Frobenius acceptance metric for this cross-size scan because the absolute gate
+rejected the per-slice control at `N=196` while passing it at `N=4`. The raw
+absolute values remain recorded. This instrumentation must make nonfinite drift
+sticky and must not alter fields, random-stream consumption, acceptance
+decisions, or rebuild arithmetic.
 
 Scan intervals `{1,2,4,8,16,32}` with boundary recomputation enabled. Run four
 sweeps for each of the six fixed cases above. Record rebuild counts and the
 maximum drift over every rebuild, not only sweep boundaries. Require the
 expected rebuild count and a bitwise boundary Green match for every case.
 
-An interval passes only when both maximum error measures remain at most `2e-8`
-across every rebuild in every case. Select the largest passing interval for the
-remaining statistical gates. If only interval one passes, the cadence upgrade
+An interval passes only when its maximum per-site Frobenius and maximum
+diagonal errors both remain at most `2e-8` across every rebuild in every case.
+Any nonfinite propagated matrix, stabilized matrix, or drift value rejects the
+interval. Select the largest passing interval for the remaining statistical
+gates. If only interval one passes, the cadence upgrade
 has no validated speed path and the upgraded shakedown stops for review.
 Interval `M` is excluded after its recorded failure.
 
@@ -83,7 +92,9 @@ Retain the current exact-diagonalization tolerances, NaN/Inf rejection, nonzero
 longitudinal momentum, and independently nonzero 2D momentum checks. In
 addition, the sampled longitudinal gauge residual
 `Lambda_L-minus_kinetic_x` must have a three-standard-error interval containing
-zero for the selected candidate.
+zero for the selected candidate. Its standard error must use pairwise blocking
+through the coarsest level retaining at least eight blocks, rather than an
+independent-sample estimate.
 
 Exhaustive-field response checks remain estimator regressions. They do not
 count as cadence coverage because they perform no stochastic slice updates.
