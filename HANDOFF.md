@@ -14,11 +14,12 @@ decreases. Production helicity-modulus and `Tc` calculations remain to be done.
   validated Green rebuild-cadence upgrade, bounded independent-run parallelism,
   then a fresh shakedown with the upgraded numerics. The production grid is
   deferred. No production `Tc` launch is approved.
-- **Current gate:** independent-seed density calibration passed at
-  `mu=-0.692232`. Both old-cadence shakedown attempts ended during the initial
-  warmup before writing measurements or a checkpoint. No shakedown process is
-  active. Production sizing remains blocked until a fresh upgraded shakedown
-  completes and passes its predeclared gates.
+- **Current gate:** the two-slice Green rebuild cadence passed CTest 7/7 and is
+  published as `b84bf6f`. Independent-seed density calibration passed at
+  `mu=-0.692232`. Bounded independent-run parallelism is next before the fresh
+  upgraded shakedown. Both old-cadence attempts ended during warmup without
+  measurements or a checkpoint. Production sizing and the production grid remain
+  blocked.
 
 ### 2026-12-29 upgrade-first order
 

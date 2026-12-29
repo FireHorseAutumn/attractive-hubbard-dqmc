@@ -124,3 +124,32 @@ gate at finite `dtau` tests the known discretization bias in both paths. The
 upgraded shakedown keeps its independent zero-residual statistical gate at its
 fixed `dtau`; this diagnosis does not relax that gate. Raw exhaustive evidence
 is in `data/runs/green_cadence_20261229/gauge_exhaustive_probe.log`.
+
+## Full cadence validation passed
+
+The complete fresh Release CTest suite passed **7/7** in `528.24 s` under the
+20 GB scope. It covered core numerics, default and interval-two response,
+checkpoint continuation and rejection paths, the bounded drift scan, deterministic
+CLI reproduction, and analysis tests. Raw output is in
+`data/runs/green_cadence_20261229/full_ctest.log`.
+
+The three-site Trotter scan at interval two passed every declared response and
+residual-contraction gate:
+
+| Slices | Exact | DQMC | Absolute response error | Gauge residual |
+|---:|---:|---:|---:|---:|
+| 40 | `1.27613` | `1.36062` | `0.0844854` | `0.0815158` |
+| 80 | `1.27613` | `1.29616` | `0.0200289` | `0.0217123` |
+| 160 | `1.27613` | `1.27268` | `0.0034489` | `0.00518503` |
+
+Default and interval-two longitudinal residuals were identical in the sampled
+control. The exact-response and independently nonzero 2D checks passed. Default
+measurement and summary records remained byte-identical to the version-1
+fixture. Version-1 checkpoint continuation matched the uninterrupted trajectory
+and final version-2 checkpoint. New numerics records include rebuild counts,
+finite status, raw and per-site drift maxima, and diagonal maxima. Shakedown
+analysis has a separate numerical drift gate alongside the six statistical gates.
+
+The validated implementation is commit `b84bf6f`. Bounded independent-run
+parallelism is next. The upgraded shakedown and production grid remain separate
+steps.
