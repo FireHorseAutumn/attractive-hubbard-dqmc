@@ -89,27 +89,32 @@ drift maxima so a later excursion blocks production sizing.
 Run the existing stochastic exact-response comparisons at interval one and the
 selected interval.
 Retain the current exact-diagonalization tolerances, NaN/Inf rejection, nonzero
-longitudinal momentum, and independently nonzero 2D momentum checks. In
-addition, the sampled longitudinal gauge residual
-`Lambda_L-minus_kinetic_x` must have a three-standard-error interval containing
-zero for the selected candidate. Its standard error must use pairwise blocking
-through the coarsest level retaining at least eight blocks, rather than an
-independent-sample estimate.
+longitudinal momentum, and independently nonzero 2D momentum checks. The
+sampled longitudinal gauge residual `Lambda_L-minus_kinetic_x` must agree
+between default and candidate cadences within three combined standard errors.
+Use pairwise blocking through the coarsest level retaining at least eight
+blocks. Exhaustive fields established a finite-Trotter residual in both paths,
+so a zero-residual gate at fixed `dtau` cannot distinguish cadence correctness.
+The Trotter scan must instead show contraction of the absolute residual. The
+shakedown retains its separate zero-residual gate at its declared `dtau`.
 
 Exhaustive-field response checks remain estimator regressions. They do not
 count as cadence coverage because they perform no stochastic slice updates.
 
 ## Trotter-convergence gate
 
-At fixed `beta=8`, use the two-site longitudinal response with `U=2`, `mu=-0.3`,
-and the selected candidate. Scan `M=40,80,160`, with `dtau=8/M`, 1,000 warmup
+At fixed `beta=8`, use the three-site longitudinal response with `U=2`,
+`mu=-0.3`, and the selected candidate. This is the historical `1.27613`
+reference geometry, confirmed by exact diagonalization. Scan `M=40,80,160`,
+with `dtau=8/M`, 1,000 warmup
 sweeps, and 4,000 measured sweeps. Use seed `20261300+M`. Record the exact
 reference, sampled mean, and standard error at each step.
 
 Require finite values and absolute DQMC/exact differences below `0.15`, `0.06`,
-and `0.03` respectively. The absolute difference must also decrease from `M=40`
-to `M=80` and from `M=80` to `M=160`. A failure blocks the candidate until the
-numerical path is reviewed. These thresholds are declared before the new scan.
+and `0.03` respectively. The absolute response difference and the absolute
+longitudinal gauge residual must both decrease from `M=40` to `M=80` and from
+`M=80` to `M=160`. A failure blocks the candidate until the numerical path is
+reviewed. These thresholds are declared before the new scan.
 
 ## Acceptance
 
