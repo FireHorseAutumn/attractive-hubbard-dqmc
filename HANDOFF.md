@@ -1,6 +1,6 @@
 # Validation and reproduction notes
 
-Updated 2026-12-25.
+Updated 2026-12-29.
 
 The determinant core, connected current-response path, checkpoint integrity,
 Green rebuild-cadence validation, bounded independent-run execution, and
