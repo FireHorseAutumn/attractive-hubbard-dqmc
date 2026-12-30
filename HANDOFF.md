@@ -14,12 +14,15 @@ decreases. Production helicity-modulus and `Tc` calculations remain to be done.
   validated Green rebuild-cadence upgrade, bounded independent-run parallelism,
   then a fresh shakedown with the upgraded numerics. The production grid is
   deferred. No production `Tc` launch is approved.
-- **Current gate:** the two-slice Green rebuild cadence and bounded
-  independent-run coordinator passed CTest 9/9. Independent-seed density
-  calibration passed at `mu=-0.692232`. The predeclared upgraded shakedown is
-  running at source `5f993cd` with Green rebuild interval two. Both old-cadence
-  attempts ended during warmup without measurements or a checkpoint. Production
-  sizing and the production grid remain blocked.
+- **Outcome:** the upgraded shakedown completed all ten segments and 1,000
+  measurements at source `5f993cd` with Green rebuild interval two. All six
+  original completeness and statistical gates passed. The Green drift gate
+  failed: seven segments exceeded the diagonal bound and two also exceeded the
+  per-site bound. The result is invalid for production sizing. Commit `6231320`
+  records the complete gates, channel statistics, drift evidence, and sizing
+  arithmetic. Production remains blocked, and no new cadence or rerun is
+  activated. Both old-cadence attempts ended during warmup without measurements
+  or a checkpoint.
 
 ### 2026-12-29 upgrade-first order
 

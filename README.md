@@ -12,6 +12,8 @@ The reproduction target is Fontenele et al., Phys. Rev. B 105, 184502 (2022), at
 
 The determinant updates, exact small-system references, pairing observables, chemical-potential calibration, current response, Green rebuild-cadence validation, bounded independent-run execution, and deterministic CLI reproduction pass CTest 9/9. Versioned, checksummed checkpoints reproduce an uninterrupted trajectory bitwise after resume.
 
+The subsequent 1,000-sweep L=14 shakedown passed all six original completeness and statistical gates, but interval-two Green propagation failed the long-run drift gate. It is invalid for production sizing. [The outcome record](docs/UPGRADED_SHAKEDOWN_OUTCOME_20261229.md) preserves every gate and the complete drift evidence. No production grid has been launched.
+
 The CLI reproduction gate runs a fixed `2 x 2` experiment twice and compares its JSONL and final checkpoint byte-for-byte. It also checks a split/checkpoint-resumed run against the uninterrupted measurement records, validates the JSONL schema and summaries, and compares both artifacts with `tests/data/cli_reference/`.
 
 One useful convergence check is the current response at `beta=8`. Reducing the imaginary-time step moves the result toward the exact value:
