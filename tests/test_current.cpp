@@ -95,6 +95,11 @@ void test_inverse_helpers() {
   test_inverse_identity(diagonal, "diagonal");
   test_inverse_identity(permutation, "permutation");
   test_inverse_identity(a, "well-conditioned matrix");
+  const dqmc::Matrix ill_conditioned =
+      (dqmc::Matrix(3, 3) << 1.0, 0.0, 0.0,
+                             0.0, 1e-12, 0.0,
+                             0.0, 0.0, 2.0).finished();
+  test_inverse_identity(ill_conditioned, "ill-conditioned diagonal");
   test_inverse_pair(identity, identity, "identity pair");
   test_inverse_pair(diagonal, diagonal, "diagonal pair");
   test_inverse_pair(permutation, diagonal, "permuted pair");

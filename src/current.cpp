@@ -10,8 +10,9 @@
 namespace dqmc {
 namespace {
 
-using Complex = std::complex<double>;
-using ComplexMatrix = Eigen::MatrixXcd;
+using Complex = std::complex<long double>;
+using ComplexMatrix = Eigen::Matrix<std::complex<long double>, Eigen::Dynamic,
+                                    Eigen::Dynamic>;
 
 ComplexMatrix current_matrix(int lx, int ly, double t, int qx, int qy) {
   const int n = lx * ly;
@@ -22,11 +23,11 @@ ComplexMatrix current_matrix(int lx, int ly, double t, int qx, int qy) {
     for (int x = 0; x < lx; ++x) {
       const int site = y * lx + x;
       const int right = y * lx + (x + 1) % lx;
-      const double phase_real = 2.0 * pi *
-          (static_cast<double>(qx * x) / lx + static_cast<double>(qy * y) / ly);
+      const long double phase_real = 2.0 * pi *
+          (static_cast<long double>(qx * x) / lx + static_cast<long double>(qy * y) / ly);
       const Complex phase = std::exp(imaginary * phase_real);
-      j(right, site) += imaginary * t * phase;
-      j(site, right) -= imaginary * t * phase;
+      j(right, site) += imaginary * static_cast<long double>(t) * phase;
+      j(site, right) -= imaginary * static_cast<long double>(t) * phase;
     }
   }
   return j;
@@ -59,16 +60,16 @@ void add_current_to_fock(ComplexMatrix& j, int state, int nsites, int lx,
     for (int x = 0; x < lx; ++x) {
       const int site = y * lx + x;
       const int right = y * lx + (x + 1) % lx;
-      const double angle = 2.0 * pi *
-          (static_cast<double>(qx * x) / lx + static_cast<double>(qy * y) / ly);
+      const long double angle = 2.0 * pi *
+          (static_cast<long double>(qx * x) / lx + static_cast<long double>(qy * y) / ly);
       const Complex phase = std::exp(imaginary * angle);
       for (int spin = 0; spin < 2; ++spin) {
         const HopResult forward = hop(state, 2 * right + spin, 2 * site + spin);
         if (forward.sign != 0.0)
-          j(forward.state, state) += imaginary * t * phase * forward.sign;
+          j(forward.state, state) += imaginary * static_cast<long double>(t) * phase * static_cast<long double>(forward.sign);
         const HopResult backward = hop(state, 2 * site + spin, 2 * right + spin);
         if (backward.sign != 0.0)
-          j(backward.state, state) -= imaginary * t * phase * backward.sign;
+          j(backward.state, state) -= imaginary * static_cast<long double>(t) * phase * static_cast<long double>(backward.sign);
       }
     }
   }
@@ -79,18 +80,19 @@ void add_current_to_fock(ComplexMatrix& j, int state, int nsites, int lx,
 namespace test_support {
 
 Matrix inverse_identity_plus(const Matrix& matrix) {
-  return detail::inverse_identity_plus(detail::make_ldr(matrix));
+  return detail::inverse_identity_plus(detail::make_ldr(matrix)).cast<double>();
 }
 
 Matrix inverse_inverse_plus(const Matrix& u, const Matrix& v) {
-  return detail::inverse_inverse_plus(detail::make_ldr(u), detail::make_ldr(v));
+  return detail::inverse_inverse_plus(detail::make_ldr(u), detail::make_ldr(v))
+      .cast<double>();
 }
 
 Matrix product_ldr(const std::vector<Matrix>& factors) {
   if (factors.empty()) throw std::invalid_argument("empty LDR product");
   auto result = detail::identity_ldr(factors.front().rows());
   for (const auto& factor : factors) result = detail::prepend_ldr(result, factor);
-  return result.left * result.diagonal.asDiagonal() * result.right;
+  return (result.left * result.diagonal.asDiagonal() * result.right).cast<double>();
 }
 
 }  // namespace test_support
@@ -126,10 +128,12 @@ CurrentResult Solver::current_response(int qx, int qy) const {
   const ComplexMatrix j_adjoint = j.adjoint();
   double response = 0.0;
   for (int l = 0; l < params_.slices; ++l) {
-    const Matrix g_tau0 = detail::inverse_inverse_plus(p_ldr[l], q_ldr[l]);
-    const Matrix g_zero_minus = -detail::inverse_inverse_plus(q_ldr[l], p_ldr[l]);
+    const WideMatrix g_tau0 = detail::inverse_inverse_plus(p_ldr[l], q_ldr[l]);
+    const WideMatrix g_zero_minus =
+        -detail::inverse_inverse_plus(q_ldr[l], p_ldr[l]);
     const Complex connected =
-        -(j * g_tau0 * j_adjoint * g_zero_minus).trace();
+        -(j * g_tau0.cast<Complex>() * j_adjoint *
+          g_zero_minus.cast<Complex>()).trace();
     response += 2.0 * params_.dtau * connected.real() / nsites_;
   }
   return {response, minus_kinetic_x()};
@@ -193,7 +197,9 @@ CurrentResult exact_tiny_current_response(const Matrix& kinetic, double abs_u,
   const Matrix vectors = eigensolver.eigenvectors();
   const Vector weights = (-beta * energies.array()).exp();
   const Vector probabilities = weights / weights.sum();
-  const ComplexMatrix j_eigen = vectors.adjoint() * j * vectors;
+  const ComplexMatrix j_eigen =
+      vectors.cast<std::complex<long double>>().adjoint() * j *
+      vectors.cast<std::complex<long double>>();
   double response = 0.0;
   for (int n = 0; n < dimension; ++n) {
     for (int m = 0; m < dimension; ++m) {

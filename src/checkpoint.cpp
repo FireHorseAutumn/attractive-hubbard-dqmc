@@ -208,7 +208,7 @@ Solver Solver::load_checkpoint(const std::string& path) {
   rng_stream >> solver.rng_;
   if (!rng_stream) throw std::runtime_error("checkpoint RNG state unreadable");
 
-  solver.green_ = solver.green_at_slice(0);
+  solver.green_ = solver.green_at_slice_wide(0);
   return solver;
 }
 

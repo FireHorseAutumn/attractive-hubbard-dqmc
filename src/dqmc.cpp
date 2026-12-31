@@ -210,6 +210,8 @@ void Solver::build_derived() {
   exp_minus_k_ = vectors *
                  (-params_.dtau * values.array()).exp().matrix().asDiagonal() *
                  vectors.transpose();
+  wide_exp_k_ = exp_k_.cast<long double>();
+  wide_exp_minus_k_ = exp_minus_k_.cast<long double>();
   exp_m2lambda_ = std::exp(-2.0 * lambda_);
   exp_0lambda_ = std::exp(0.0 * lambda_);
   exp_p2lambda_ = std::exp(2.0 * lambda_);
@@ -223,7 +225,7 @@ void Solver::initialize() {
   std::uniform_int_distribution<int> sign(0, 1);
   for (auto& field : fields_) field = sign(rng_) == 0 ? -1 : 1;
   rebuild_bmatrices();
-  green_ = green_at_slice(0);
+  green_ = green_at_slice_wide(0);
   accepted_ = 0;
   attempted_ = 0;
 }
@@ -237,7 +239,7 @@ void Solver::rebuild_bmatrices() {
   }
 }
 
-Matrix Solver::green_at_slice(int slice) const {
+WideMatrix Solver::green_at_slice_wide(int slice) const {
   if (slice < 0 || slice >= params_.slices)
     throw std::out_of_range("invalid slice");
   auto product = detail::identity_ldr(nsites_);
@@ -245,7 +247,14 @@ Matrix Solver::green_at_slice(int slice) const {
     product = detail::prepend_ldr(product, bmat_[l]);
   for (int l = 0; l < slice; ++l)
     product = detail::prepend_ldr(product, bmat_[l]);
+#ifdef DQMC_TRACE_CONDITION
+  std::cerr << "slice=" << slice << ' ';
+#endif
   return detail::inverse_identity_plus(product);
+}
+
+Matrix Solver::green_at_slice(int slice) const {
+  return green_at_slice_wide(slice).cast<double>();
 }
 
 double Solver::determinant_at_slice_zero() const {
@@ -263,7 +272,7 @@ void Solver::set_fields_for_test(const std::vector<std::int8_t>& fields) {
   }
   fields_ = fields;
   rebuild_bmatrices();
-  green_ = green_at_slice(0);
+  green_ = green_at_slice_wide(0);
 }
 
 double Solver::field_weight_for_test() const {
@@ -276,11 +285,11 @@ double Solver::field_weight_for_test() const {
 double Solver::attempt_flip(int site, int slice) {
   const int index = slice * nsites_ + site;
   const double s = static_cast<double>(fields_[index]);
-  const double r = std::exp(-2.0 * lambda_ * s);
-  const double delta = r - 1.0;
-  const double ratio = 1.0 + delta * (1.0 - green_(site, site));
+  const long double r = std::exp(-2.0 * lambda_ * s);
+  const long double delta = r - 1.0;
+  const long double ratio = 1.0 + delta * (1.0 - green_(site, site));
   ++attempted_;
-  const double weight_ratio = ratio * ratio * std::exp(2.0 * lambda_ * s);
+  const long double weight_ratio = ratio * ratio * std::exp(2.0 * lambda_ * s);
   std::uniform_real_distribution<double> uniform(0.0, 1.0);
   if (uniform(rng_) >= weight_ratio) return ratio;
 
@@ -292,7 +301,7 @@ double Solver::attempt_flip(int site, int slice) {
   for (int i = 0; i < nsites_; ++i)
     rk_col_(i) = (i == site ? 1.0 : 0.0) - green_(i, site);
   for (int j = 0; j < nsites_; ++j) rk_row_(j) = green_(site, j);
-  const double scale = delta / ratio;
+  const long double scale = delta / ratio;
   for (int i = 0; i < nsites_; ++i)
     for (int j = 0; j < nsites_; ++j)
       green_(i, j) -= scale * (rk_col_(i) * rk_row_(j));
@@ -304,13 +313,13 @@ double Solver::attempt_flip(int site, int slice) {
 
 double Solver::flip_for_test(int site) {
   const double s = static_cast<double>(fields_[site]);
-  const double r = std::exp(-2.0 * lambda_ * s);
-  const double delta = r - 1.0;
-  const double ratio = 1.0 + delta * (1.0 - green_(site, site));
+  const long double r = std::exp(-2.0 * lambda_ * s);
+  const long double delta = r - 1.0;
+  const long double ratio = 1.0 + delta * (1.0 - green_(site, site));
   for (int i = 0; i < nsites_; ++i)
     rk_col_(i) = (i == site ? 1.0 : 0.0) - green_(i, site);
   for (int j = 0; j < nsites_; ++j) rk_row_(j) = green_(site, j);
-  const double scale = delta / ratio;
+  const long double scale = delta / ratio;
   for (int i = 0; i < nsites_; ++i)
     for (int j = 0; j < nsites_; ++j)
       green_(i, j) -= scale * (rk_col_(i) * rk_row_(j));
@@ -332,15 +341,15 @@ void Solver::propagate_to_next_slice(int slice) {
           (df == 0) ? exp_0lambda_ : (df > 0 ? exp_p2lambda_ : exp_m2lambda_);
     }
   }
-  scaled_scratch_.noalias() = exp_minus_k_ * green_ * exp_k_;
+  scaled_scratch_.noalias() = wide_exp_minus_k_ * green_ * wide_exp_k_;
   green_.swap(scaled_scratch_);
 }
 
 void Solver::rebuild_green(int slice) {
-  Matrix stabilized = green_at_slice(slice);
+  WideMatrix stabilized = green_at_slice_wide(slice);
   const bool matrices_finite = green_.allFinite() && stabilized.allFinite();
-  double squared_drift = 0.0;
-  double diagonal_drift = 0.0;
+  long double squared_drift = 0.0;
+  long double diagonal_drift = 0.0;
   for (int i = 0; i < nsites_; ++i) {
     for (int j = 0; j < nsites_; ++j) {
       const double difference = green_(i, j) - stabilized(i, j);
@@ -349,7 +358,7 @@ void Solver::rebuild_green(int slice) {
     diagonal_drift =
         std::max(diagonal_drift, std::abs(green_(i, i) - stabilized(i, i)));
   }
-  const double frobenius_drift = std::sqrt(squared_drift);
+  const long double frobenius_drift = std::sqrt(squared_drift);
   if (matrices_finite && std::isfinite(frobenius_drift) &&
       std::isfinite(diagonal_drift)) {
     max_green_frobenius_drift_ =
@@ -423,7 +432,7 @@ ReferenceResult Solver::measure() const {
   result.energy = energy();
   result.double_occupancy = double_occupancy();
   result.pair_structure = pair_structure();
-  result.green = green_;
+  result.green = green_.cast<double>();
   return result;
 }
 

@@ -1,30 +1,45 @@
 # Validation and reproduction notes
 
-Updated 2026-12-29.
+Updated 2026-12-31.
 
-The determinant core, connected current-response path, checkpoint integrity,
+At source `5f993cd`, the determinant core, connected current-response path,
+checkpoint integrity,
 Green rebuild-cadence validation, bounded independent-run execution, and
-deterministic CLI reproduction pass CTest 9/9. Long-slice responses are
+deterministic CLI reproduction passed CTest 9/9. Long-slice responses are
 finite, and the beta=8 response approaches the exact reference as dtau
 decreases. Production helicity-modulus and `Tc` calculations remain to be done.
 
-## Restart status
+Step 3 completed on 2026-12-31. The long-double candidate is frozen with
+interval-one rebuilds. All nine required checks pass across the full Release
+attempt and the explained CLI fixture rerun. The source, executable, fixture,
+and artifact identities are in `data/runs/green_remediation_20261230/step3_final_identity.txt`.
+See [the Step 3 outcome](docs/STEP3_VALIDATION_OUTCOME_20261231.md).
 
-- **Activation:** Ian reactivated DQMC on 2026-12-29. The current order is a
+[ROADMAP.md](ROADMAP.md) is the sole owner of the current plan, current
+position, and next action. This file retains implementation and reproduction
+details and dated validation records.
+
+## Reactivation and upgraded-shakedown evidence
+
+- **2026-12-29 activation:** Ian reactivated DQMC with an order for a
   validated Green rebuild-cadence upgrade, bounded independent-run parallelism,
-  then a fresh shakedown with the upgraded numerics. The production grid is
-  deferred. No production `Tc` launch is approved.
-- **Outcome:** the upgraded shakedown completed all ten segments and 1,000
+  then a fresh shakedown with the upgraded numerics. The production grid was
+  deferred, and no production `Tc` launch was approved.
+- **Upgraded-shakedown outcome:** the run completed all ten segments and 1,000
   measurements at source `5f993cd` with Green rebuild interval two. All six
   original completeness and statistical gates passed. The Green drift gate
   failed: seven segments exceeded the diagonal bound and two also exceeded the
   per-site bound. The result is invalid for production sizing. Commit `6231320`
   records the complete gates, channel statistics, drift evidence, and sizing
-  arithmetic. Production remains blocked, and no new cadence or rerun is
-  activated. Both old-cadence attempts ended during warmup without measurements
-  or a checkpoint.
+  arithmetic. That outcome blocked production sizing and did not activate a new
+  cadence or rerun. Both old-cadence attempts ended during warmup without
+  measurements or a checkpoint.
 
-### 2026-12-29 upgrade-first order
+### 2026-12-30 Green drift localization and replay setup
+
+Cwen Option B completed its implementation and focused correctness gates, and the queued numerical remediation was activated. The fixed protocol is `docs/GREEN_REMEDIATION_PROTOCOL_20261230.md`. The replay source compiled against the preserved original solver library after one local argument-parsing correction. The input checkpoint hash passed, and the segment-two replay reproduced the original diagonal maximum exactly at sweep 182. The rebuild trace located the first exceedance at slice 44. Only the diagonal gate failed; the per-site Frobenius gate passed. An interval-one comparison also failed at sweep 140, so it is not a simple fallback. The first interval-one exceedance was localized to slice 45, site 38, with `middle_rcond=6.77905e-12`. A long-double inverse alone still failed; the candidate uses long double for the LDR product, Green updates, and propagation. Its preliminary replay recorded sweeps 101 through 103 below the drift bound. That invocation was stopped to replace its 100-sweep setting with an exact 40-sweep run through sweep 140, preserving the `wide_condition.*` artifacts and starting `wide_to140.*`. Preliminary evidence is in `docs/GREEN_REMEDIATION_OUTCOME_20261230.md`. The invalid shakedown remains negative evidence; that setup did not authorize a production grid, new scientific sizing, performance claim, or tolerance change.
+
+### 2026-12-29 upgrade-first order (historical record)
 
 1. **Green rebuild cadence.** Implement and validate less frequent full
    stabilized Green rebuilds with rank-1 updates between rebuilds. Gate the
@@ -95,7 +110,10 @@ results for the 2D square-lattice attractive Hubbard model at `<n>=0.5` and
 
 The first production milestone is one critical-temperature point from the
 helicity-modulus/Kosterlitz–Thouless analysis, not the full phase diagram.
-GPU/RDMA acceleration and d-wave/cuprate interpretations are outside this target.
+GPU/RDMA acceleration and d-wave/cuprate interpretations are outside this scientific target.
+The precision-aware GPU replay experiment is deferred until a later joint
+session with Ian.
+[ROADMAP.md](ROADMAP.md) owns its activation order and gates.
 
 ## Source layout
 
@@ -204,7 +222,7 @@ M=40 `1.37841`. At fixed beta=8, reducing dtau gives:
 These are Trotter-convergence checks, not a production `Tc` result or a claim of
 exact agreement at every Trotter step.
 
-## Remaining production work
+## Implementation history and path to `Tc`
 
 1. ~~Add and verify checkpoint/restart equivalence and a production CLI/data
    path.~~ **Done 2026-10-27.** `src/checkpoint.cpp` adds versioned,
@@ -244,16 +262,9 @@ exact agreement at every Trotter step.
    grid and seeds are independent single-core jobs, so wall time divides by
    core count; even so L=18 is not feasible at these sweep counts without a
    validated recompute-cadence reduction or a smaller grid.
-3. Run `L=14,16,18` at `<n>=0.5`, `U/t=-5`, `Δτ=0.1`, with a documented
-   `Δτ=0.05` subset and independent seeds. Grid and statistics sized from
-   the phase-2 baseline above and an L=14 autocorrelation shakedown before
-   any long launch.
-4. Extract `ρ_s(T)` intersections with `2T/π`, reporting statistical,
-   finite-size, and Trotter sensitivity. Compare pair-structure finite-size
-   estimates when statistically usable.
-5. Record the result, including negative or unresolved outcomes, and compare it
-   with the published values without tuning temperatures, sweeps, or tolerances
-   toward agreement.
+3. **Gated path:** follow [ROADMAP.md](ROADMAP.md), the sole owner of the
+   current plan, current position, and next action. A valid remediated shakedown
+   and separate owner approval are required before the production grid.
 
 ## Build and test
 

@@ -10,7 +10,7 @@ The reproduction target is Fontenele et al., Phys. Rev. B 105, 184502 (2022), at
 
 ## What has been checked
 
-The determinant updates, exact small-system references, pairing observables, chemical-potential calibration, current response, Green rebuild-cadence validation, bounded independent-run execution, and deterministic CLI reproduction pass CTest 9/9. Versioned, checksummed checkpoints reproduce an uninterrupted trajectory bitwise after resume.
+The determinant updates, exact small-system references, pairing observables, chemical-potential calibration, current response, Green rebuild-cadence validation, bounded independent-run execution, and deterministic CLI reproduction pass CTest 9/9. Versioned, checksummed checkpoints reproduce an uninterrupted trajectory bitwise after resume. The long-double Green remediation is validated and frozen with interval-one rebuilds; all nine required checks pass across the full Release attempt and the explained CLI fixture rerun. See [the Step 3 outcome](docs/STEP3_VALIDATION_OUTCOME_20261231.md).
 
 The subsequent 1,000-sweep L=14 shakedown passed all six original completeness and statistical gates, but interval-two Green propagation failed the long-run drift gate. It is invalid for production sizing. [The outcome record](docs/UPGRADED_SHAKEDOWN_OUTCOME_20261229.md) preserves every gate and the complete drift evidence. No production grid has been launched.
 
@@ -26,7 +26,7 @@ One useful convergence check is the current response at `beta=8`. Reducing the i
 
 This is a discretization-convergence check, not a `Tc` result. Exhaustive-field response tests through five time slices, nonzero-momentum checks, NaN/Inf rejection, and long-slice scans are also included.
 
-[HANDOFF.md](HANDOFF.md) contains the complete validation record and reproduction details. [docs/MODEL.md](docs/MODEL.md) gives the Hamiltonian, determinant update, response formulas, and sign conventions.
+[ROADMAP.md](ROADMAP.md) owns the gated sequence from Green remediation through a reproducible `Tc` estimate. It also owns the approved precision-aware GPU replay experiment, which is deferred until a later joint session with Ian and uses the preserved sweep-140 replay as its first correctness gate. [HANDOFF.md](HANDOFF.md) contains the complete validation record and reproduction details. [docs/MODEL.md](docs/MODEL.md) gives the Hamiltonian, determinant update, response formulas, and sign conventions.
 
 ## Build and test
 

@@ -9,6 +9,8 @@ namespace dqmc {
 
 using Matrix = Eigen::MatrixXd;
 using Vector = Eigen::VectorXd;
+using WideMatrix = Eigen::Matrix<long double, Eigen::Dynamic, Eigen::Dynamic>;
+using WideVector = Eigen::Matrix<long double, Eigen::Dynamic, 1>;
 
 struct ReferenceResult {
   double density = 0.0;
@@ -79,7 +81,7 @@ public:
   double determinant_at_slice_zero() const;
   void set_fields_for_test(const std::vector<std::int8_t>& fields);
   double field_weight_for_test() const;
-  const Matrix& green() const { return green_; }
+  Matrix green() const { return green_.cast<double>(); }
   const Matrix& kinetic() const { return kinetic_; }
   double lambda() const { return lambda_; }
   std::uint64_t accepted() const { return accepted_; }
@@ -107,10 +109,12 @@ private:
   Matrix kinetic_;
   Matrix exp_k_;
   Matrix exp_minus_k_;
-  Matrix green_;
-  Matrix scaled_scratch_;  // reusable per-slice rescale target
-  Vector rk_col_;          // reusable rank-1 update scratch
-  Vector rk_row_;
+  WideMatrix wide_exp_k_;
+  WideMatrix wide_exp_minus_k_;
+  WideMatrix green_;
+  WideMatrix scaled_scratch_;  // reusable per-slice rescale target
+  WideVector rk_col_;          // reusable rank-1 update scratch
+  WideVector rk_row_;
   std::vector<Matrix> bmat_;
   std::vector<std::int8_t> fields_;
   std::mt19937_64 rng_;
@@ -118,12 +122,13 @@ private:
   std::uint64_t attempted_ = 0;
   std::uint64_t sweep_tag_ = 0;
   std::uint64_t green_rebuilds_ = 0;
-  double max_green_frobenius_drift_ = 0.0;
-  double max_green_diagonal_drift_ = 0.0;
+  long double max_green_frobenius_drift_ = 0.0;
+  long double max_green_diagonal_drift_ = 0.0;
   bool green_drift_finite_ = true;
 
   void rebuild_bmatrices();
   void rebuild_green(int slice);
+  WideMatrix green_at_slice_wide(int slice) const;
   void propagate_to_next_slice(int slice);
   double attempt_flip(int site, int slice);
 };

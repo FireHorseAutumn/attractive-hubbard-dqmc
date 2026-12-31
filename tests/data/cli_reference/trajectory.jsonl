@@ -12,4 +12,4 @@
 {"sweep":21,"density":1.02055,"energy":-10.1647,"double_occupancy":0.387678,"pair_structure":1.04256,"minus_kinetic_x":1.04099,"lambda_T_qy1":0,"lambda_L_qx1":1.10367}
 {"sweep":23,"density":1.02754,"energy":-10.2169,"double_occupancy":0.400128,"pair_structure":1.01437,"minus_kinetic_x":0.895781,"lambda_T_qy1":0,"lambda_L_qx1":0.973201}
 {"summary":{"measurements":12,"density":{"mean":1.20307,"stderr_naive":0.0612396,"stderr_binned":0.0612396,"bin_size":1},"minus_kinetic_x":{"mean":0.861936,"stderr_naive":0.0536781,"stderr_binned":0.0536781,"bin_size":1},"lambda_T_qy1":{"mean":0,"stderr_naive":0,"stderr_binned":0,"bin_size":1},"lambda_L_qx1":{"mean":0.997517,"stderr_naive":0.0807493,"stderr_binned":0.0807493,"bin_size":1}}}
-{"numerics":{"green_rebuilds":280,"green_drift_finite":1,"max_green_frobenius_drift":5.5851609192459894e-15,"max_green_frobenius_drift_per_site":1.3962902298114974e-15,"max_green_diagonal_drift":2.3314683517128287e-15}}
+{"numerics":{"green_rebuilds":280,"green_drift_finite":1,"max_green_frobenius_drift":3.522366401048073e-15,"max_green_frobenius_drift_per_site":8.8059160026201826e-16,"max_green_diagonal_drift":1.5665095089156811e-15}}
