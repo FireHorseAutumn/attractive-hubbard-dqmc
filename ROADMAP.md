@@ -6,7 +6,7 @@ Updated 2026-12-31.
 
 The target is one reproducible `Tc/t` estimate for the two-dimensional attractive Hubbard model at `<n>=0.5` and `U/t=-5`, with statistical, finite-size, and Trotter sensitivity reported separately. The comparison values from Fontenele et al. are `0.150 +/- 0.003` and `0.152 +/- 0.002`.
 
-**Current position: step 3 complete.** Steps 1 through 3 are complete. The long-double candidate is frozen with interval-one Green rebuilds. All nine required checks pass across the full-suite attempt and the explained CLI fixture rerun. The frozen identity is in `step3_final_identity.txt`, and the outcome is in `docs/STEP3_VALIDATION_OUTCOME_20261231.md`.
+**Current position: step 3 complete.** Steps 1 through 3 are complete. The long-double candidate is frozen with interval-one Green rebuilds. All nine required checks pass across the full-suite attempt and the explained CLI fixture rerun. Frozen commit `51657a0fc9c29ffb48b96093a46fa50bc3f2b363`. The frozen identity is in `step3_final_identity.txt`, and the outcome is in `docs/STEP3_VALIDATION_OUTCOME_20261231.md`.
 
 **Next action:** review tight-binding Q1/Q4, then complete the Kubo R5 merge. The precision-aware GPU replay experiment is deferred until a later joint session with Ian. Step 4 and production remain gated.
 

@@ -6,6 +6,7 @@ Step 3 is complete. The long-double numerical candidate is frozen with `green_re
 
 ## Candidate identity
 
+- Frozen commit: `51657a0fc9c29ffb48b96093a46fa50bc3f2b363`
 - Base Git commit: `93a3725f5637d72fc6c9ee4d34d039f7eb34d634`
 - Numerical state: uncommitted long-double LDR product, Green updates, and propagation, with double-precision B-matrix checkpoints
 - Build: Release, Ninja, `CMAKE_EXE_LINKER_FLAGS=-fuse-ld=mold`
