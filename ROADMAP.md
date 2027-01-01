@@ -1,6 +1,6 @@
 # Roadmap to a reproducible critical temperature
 
-Updated 2026-12-31.
+Updated 2027-01-01.
 
 ## Target and current position
 
@@ -8,15 +8,12 @@ The target is one reproducible `Tc/t` estimate for the two-dimensional attractiv
 
 **Current position: step 3 complete.** Steps 1 through 3 are complete. The long-double candidate is frozen with interval-one Green rebuilds. All nine required checks pass across the full-suite attempt and the explained CLI fixture rerun. Frozen commit `51657a0fc9c29ffb48b96093a46fa50bc3f2b363`. The frozen identity is in `step3_final_identity.txt`, and the outcome is in `docs/STEP3_VALIDATION_OUTCOME_20261231.md`.
 
-**Next action:** review tight-binding Q1/Q4, then complete the Kubo R5 merge. The precision-aware GPU replay experiment is deferred until a later joint session with Ian. Step 4 and production remain gated.
+**Next action:** review [the bounded GPU replay design](docs/GPU_REPLAY_DESIGN_20270101.md) with Ian. Tight-binding Q1/Q4 review and the Kubo R5 merge are complete. The design defines the implementation and correctness contract only; it does not activate GPU implementation, Step 4, a performance session, or production.
 
-
-**Approved follow-on:** complete the tight-binding Q1/Q4 review, then the
-Kubo R5 merge. The precision-aware GPU replay experiment below is deferred
-until a later joint session with Ian.
-Step 4 waits for the GPU prototype's disposition; steps 5 through 8 remain gated.
-Production requires a valid remediated shakedown and a separate owner-approved
-grid plan. No production `Tc` launch is approved.
+The precision-aware GPU replay experiment remains deferred until a later joint
+session with Ian. Step 4 waits for the GPU prototype's disposition; steps 5
+through 8 remain gated. Production requires a valid remediated shakedown and a
+separate owner-approved grid plan. No production `Tc` launch is approved.
 
 This file is the sole owner of the current plan, current position, and next action, including the order of work and its gates. `STATE.md` owns dated evidence and publication state. `HANDOFF.md` owns implementation and reproduction details.
 
@@ -69,7 +66,9 @@ The frozen numerical source uses long double for the LDR product, Green updates,
 
 
 
-**Status: deferred until a later joint session with Ian.**
+**Status: design drafted for joint review; implementation deferred.**
+
+The [2027-01-01 GPU replay design](docs/GPU_REPLAY_DESIGN_20270101.md) fixes the bounded replay evidence, exact-trajectory requirements, arithmetic and residency contracts, validation ladder, and stop rules. Its input and reference hashes were rechecked against the preserved artifacts. No GPU implementation has started.
 
 Ian approved this experiment on 2026-12-31. The GPU upgrade is an independent systems result, with the attractive-Hubbard `Tc` as its scientific workload. The initial platform is the RTX 5060 Laptop GPU. No GPU backend exists yet.
 

@@ -1,6 +1,6 @@
 # Validation and reproduction notes
 
-Updated 2026-12-31.
+Updated 2027-01-01.
 
 At source `5f993cd`, the determinant core, connected current-response path,
 checkpoint integrity,
@@ -14,6 +14,11 @@ interval-one rebuilds. All nine required checks pass across the full Release
 attempt and the explained CLI fixture rerun. The source, executable, fixture,
 and artifact identities are in `data/runs/green_remediation_20261230/step3_final_identity.txt`.
 See [the Step 3 outcome](docs/STEP3_VALIDATION_OUTCOME_20261231.md).
+
+The [bounded GPU replay design](docs/GPU_REPLAY_DESIGN_20270101.md) is drafted
+for joint review with Ian. Its pinned input, FP64 reference, long-double
+reference, and final checkpoint hashes match the preserved artifacts. It does
+not activate implementation or change the frozen numerical source.
 
 [ROADMAP.md](ROADMAP.md) is the sole owner of the current plan, current
 position, and next action. This file retains implementation and reproduction
