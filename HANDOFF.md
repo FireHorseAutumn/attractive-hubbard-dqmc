@@ -20,11 +20,25 @@ G0 extracted the shared checkpoint codec at
 `2ebfe220ecd374cabdd524909f42fea0eab2065a` without changing the default host
 numerical path. The complete Release gate passed 9/9 in 9,050.53 seconds.
 Version-1 loading and byte-identical version-2 re-save are covered. Evidence is
-in `data/runs/gpu_replay_20270101/g0/attempt_0001/`. The pinned LU
-characterization is the current gate before G1/G2. Attempt `0001` was stopped
-for possible power loss after ten complete sweeps and a partial sweep 111. Its
-partial artifacts are preserved without a gate verdict. Restart from the pinned
-input in `attempt_0002`; do not resume the partial sweep.
+in `data/runs/gpu_replay_20270101/g0/attempt_0001/`.
+
+LU attempt `0001` was stopped for possible power loss after ten complete sweeps
+and a partial sweep 111. Its partial artifacts are preserved without a gate
+verdict. Attempt `0002` completed all 40 sweeps with exact trajectory and final
+checkpoint equality. All 5,362 solves were finite and full rank with exactly
+nonzero pivots. Minimum nonzero pivot/max-pivot ratios were
+`2.665168474313352e-13` at `identity_right` and `7.293961326574548e-11` at
+`identity_middle`. The simplified full-rank GPU LU contract applies to this host
+long-double trace only. Characterization tools are published at `b4d8896`.
+
+The GPU candidate is published at `0316f2b`. CUDA 13.2.51 and architecture 120
+require the installed supported GCC 15 host compiler on this machine. The
+`gpu_real`, `gpu_matrix`, and `gpu_ldr` tests and analysis gate pass. TwoProd's
+normal-boundary oracle and a column-major test index were corrected. Tight DD
+reconstruction checks use independent 113-bit `__float128` products with their
+original tolerances. Evidence is in
+`data/runs/gpu_replay_20270101/g1_g2/attempt_0001/`. G3 is active; no backend
+selection or performance claim has been made.
 
 [ROADMAP.md](ROADMAP.md) is the sole owner of the current plan, current
 position, and next action. This file retains implementation and reproduction
