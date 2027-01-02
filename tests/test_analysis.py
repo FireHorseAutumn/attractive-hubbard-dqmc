@@ -11,6 +11,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "analysis"))
 
+import compare_gpu_replay
+import compare_lu_replay
 import dqmc_stats
 import run_calibration
 import run_shakedown
@@ -274,6 +276,223 @@ class ShakedownReportTests(unittest.TestCase):
             report = self.report(paths, green_interval=2)
         self.assertFalse(report["gates"]["complete_finite_segmented_run"])
         self.assertFalse(report["valid"])
+
+
+class LuTraceSummaryTests(unittest.TestCase):
+    def record(self):
+        return {
+            "call_site": "identity_middle",
+            "dimension": 1,
+            "rank": 1,
+            "nonzero_pivots": 1,
+            "exact_zero_tail": 0,
+            "threshold": 1e-19,
+            "max_pivot": 1.0,
+            "min_nonzero_pivot_over_max": 1.0,
+            "max_nonzero_pivot_over_max": 1.0,
+            "solve_kind": "full",
+            "input_finite": True,
+            "factor_finite": True,
+            "inverse_finite": True,
+        }
+
+    def test_full_rank_trace_is_admissible(self):
+        report = compare_lu_replay.summarize_lu_trace([self.record()])
+        self.assertTrue(report["simplified_gpu_lu_admissible_for_this_trace"])
+        self.assertTrue(report["matrices_finite"])
+        self.assertTrue(report["pivot_metrics_finite"])
+
+    def test_zero_pivot_has_a_machine_readable_verdict(self):
+        record = self.record()
+        record.update({
+            "rank": 0,
+            "nonzero_pivots": 0,
+            "exact_zero_tail": 1,
+            "max_pivot": 0.0,
+            "min_nonzero_pivot_over_max": None,
+            "max_nonzero_pivot_over_max": None,
+            "solve_kind": "zero",
+        })
+        report = compare_lu_replay.summarize_lu_trace([record])
+        self.assertFalse(report["simplified_gpu_lu_admissible_for_this_trace"])
+        self.assertTrue(report["matrices_finite"])
+        self.assertFalse(report["pivot_metrics_finite"])
+        self.assertEqual(report["solve_counts"], {"zero": 1})
+        self.assertIsNone(
+            report["minimum_nonzero_pivot_over_max_by_call_site"]["identity_middle"]
+        )
+        json.dumps(report, allow_nan=False)
+
+
+class GpuReplayComparatorTests(unittest.TestCase):
+    def record(self, sweep, accepted, attempted, rebuilds, raw=0.1, cumulative=None):
+        if cumulative is None:
+            cumulative = raw
+        return {
+            "sweep": sweep,
+            "backend": "gpu",
+            "precision": "dd",
+            "green_rebuild_interval": 1,
+            "accepted": accepted,
+            "attempted": attempted,
+            "green_rebuilds": rebuilds,
+            "raw_max_green_frobenius_drift_per_site": raw,
+            "raw_max_green_diagonal_drift": raw,
+            "cumulative_max_green_frobenius_drift_per_site": cumulative,
+            "cumulative_max_green_diagonal_drift": cumulative,
+            "raw_green_drift_finite": True,
+            "green_drift_finite": True,
+        }
+
+    def replay(self, records, start_sweep=100, outcome="completed"):
+        return {
+            "header": {
+                "backend": "gpu",
+                "precision": "dd",
+                "lx": 14,
+                "ly": 14,
+                "slices": 67,
+                "dtau": 0.1,
+                "U": 5,
+                "mu": -0.692232,
+                "seed": 20261231,
+                "green_rebuild_interval": 1,
+                "start_sweep": start_sweep,
+                "bound": 2e-8,
+            },
+            "records": records,
+            "status": {
+                "completed_sweeps": len(records),
+                "final_sweep": start_sweep + len(records),
+                "outcome": outcome,
+            },
+        }
+
+    def reference(self, records, outcome="completed"):
+        replay = self.replay(records, outcome=outcome)
+        replay["header"].pop("backend")
+        replay["header"].pop("precision")
+        replay["header"]["green_rebuild_interval"] = 2
+        for record in replay["records"]:
+            for field in (
+                "backend",
+                "precision",
+                "green_rebuild_interval",
+                "raw_max_green_frobenius_drift_per_site",
+                "raw_max_green_diagonal_drift",
+                "raw_green_drift_finite",
+            ):
+                record.pop(field)
+            record["green_drift_finite"] = 1
+        return replay
+
+    def small_records(self):
+        return [
+            self.record(101, 100, 200, 67, raw=1e-9),
+            self.record(102, 200, 400, 134, raw=2e-9, cumulative=2e-9),
+        ]
+
+    def test_counter_mismatch_is_machine_readable(self):
+        candidate_records = self.small_records()
+        reference_records = self.small_records()
+        candidate_records[1]["accepted"] += 1
+        result = compare_gpu_replay.evaluate_g5(
+            self.replay(candidate_records),
+            self.reference(reference_records),
+            exit_code=0,
+        )
+        self.assertEqual(result["verdict"], "hard_failure")
+        self.assertFalse(result["hard_gates"]["reference_counters"]["passed"])
+        self.assertEqual(result["mismatches"][0]["kind"], "counter")
+        self.assertEqual(result["mismatches"][0]["sweep"], 102)
+        self.assertEqual(result["mismatches"][0]["field"], "accepted")
+        json.dumps(result, allow_nan=False)
+
+    def test_restart_reconstruction_uses_raw_drift_and_segment_rebuilds(self):
+        uninterrupted = [
+            self.record(101, 100, 200, 67, raw=0.1, cumulative=0.1),
+            self.record(102, 200, 400, 134, raw=0.4, cumulative=0.4),
+            self.record(103, 300, 600, 201, raw=0.2, cumulative=0.4),
+            self.record(104, 400, 800, 268, raw=0.3, cumulative=0.4),
+        ]
+        first = [dict(record) for record in uninterrupted[:2]]
+        resumed = [dict(record) for record in uninterrupted[2:]]
+        resumed[0]["green_rebuilds"] = 67
+        resumed[0]["cumulative_max_green_frobenius_drift_per_site"] = 0.2
+        resumed[0]["cumulative_max_green_diagonal_drift"] = 0.2
+        resumed[1]["green_rebuilds"] = 134
+        resumed[1]["cumulative_max_green_frobenius_drift_per_site"] = 0.3
+        resumed[1]["cumulative_max_green_diagonal_drift"] = 0.3
+        result = compare_gpu_replay.compare_restart(uninterrupted, first, resumed)
+        self.assertTrue(result["passed"], result["mismatches"])
+        self.assertEqual(result["split_summary"]["green_rebuilds"], 268)
+        self.assertEqual(
+            result["split_summary"]["max_raw_green_frobenius_drift_per_site"], 0.4
+        )
+        resumed[0]["raw_max_green_frobenius_drift_per_site"] = 0.25
+        changed = compare_gpu_replay.compare_restart(uninterrupted, first, resumed)
+        self.assertFalse(changed["passed"])
+        self.assertTrue(any(
+            mismatch["kind"] == "restart_record" and
+            mismatch["field"] == "raw_max_green_frobenius_drift_per_site"
+            for mismatch in changed["mismatches"]
+        ))
+
+    def test_finite_flags_require_consistent_null_metrics(self):
+        record = self.record(101, 100, 200, 67)
+        record["raw_green_drift_finite"] = False
+        record["green_drift_finite"] = 0
+        for field in (
+            "raw_max_green_frobenius_drift_per_site",
+            "raw_max_green_diagonal_drift",
+            "cumulative_max_green_frobenius_drift_per_site",
+            "cumulative_max_green_diagonal_drift",
+        ):
+            record[field] = None
+        compare_gpu_replay.validate_record(record, candidate=True)
+        record["raw_max_green_diagonal_drift"] = 0.0
+        with self.assertRaisesRegex(compare_gpu_replay.ReplayValidationError, "must be null"):
+            compare_gpu_replay.validate_record(record, candidate=True)
+        record["raw_max_green_diagonal_drift"] = None
+        record["raw_green_drift_finite"] = True
+        with self.assertRaisesRegex(compare_gpu_replay.ReplayValidationError, "must be finite"):
+            compare_gpu_replay.validate_record(record, candidate=True)
+        record["raw_green_drift_finite"] = False
+        summary = compare_gpu_replay.reconstruct_summary([[self.record(
+            101, 100, 200, 67
+        )], [record]])
+        self.assertFalse(summary["raw_green_drift_finite"])
+        self.assertFalse(summary["green_drift_finite"])
+
+    def test_g4_crossing_only_differences_are_inconclusive(self):
+        reference_records = self.small_records()
+        reference_records[-1]["cumulative_max_green_frobenius_drift_per_site"] = 3e-8
+        reference_records[-1]["cumulative_max_green_diagonal_drift"] = 3e-8
+        reference = self.reference(reference_records, outcome="drift_exceeded")
+        earlier_records = self.small_records()[:1]
+        earlier_records[-1]["cumulative_max_green_frobenius_drift_per_site"] = 3e-8
+        earlier_records[-1]["cumulative_max_green_diagonal_drift"] = 3e-8
+        earlier = self.replay(earlier_records, outcome="drift_exceeded")
+        result = compare_gpu_replay.evaluate_g4(
+            earlier, reference, exit_code=3, checkpoint_matches=False
+        )
+        self.assertEqual(result["verdict"], "inconclusive_crossing_review")
+        self.assertTrue(all(
+            gate["passed"] for gate in result["hard_gates"].values()
+        ))
+        self.assertFalse(result["completion_gates"]["full_sweep_count"]["passed"])
+
+        completed_records = self.small_records()
+        completed_records[-1]["cumulative_max_green_frobenius_drift_per_site"] = 3e-8
+        completed_records[-1]["cumulative_max_green_diagonal_drift"] = 3e-8
+        completed = self.replay(completed_records, outcome="completed")
+        result = compare_gpu_replay.evaluate_g4(
+            completed, reference, exit_code=0, checkpoint_matches=True
+        )
+        self.assertEqual(result["verdict"], "inconclusive_crossing_review")
+        self.assertTrue(result["hard_gates"]["common_trajectory_counters"]["passed"])
+        self.assertTrue(result["hard_gates"]["final_checkpoint_at_common_sweep"]["passed"])
+        self.assertFalse(result["completion_gates"]["drift_failure_exit_code"]["passed"])
 
 
 if __name__ == "__main__":

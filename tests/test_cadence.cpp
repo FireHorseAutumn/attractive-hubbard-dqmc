@@ -40,6 +40,29 @@ void test_invalid_intervals() {
   }
 }
 
+void test_interval_setter() {
+  dqmc::Parameters params;
+  params.lx = 2;
+  params.ly = 2;
+  params.slices = 4;
+  dqmc::Solver solver(params);
+  const dqmc::Matrix before = solver.green();
+  solver.set_green_rebuild_interval(3);
+  check(solver.params().green_rebuild_interval == 3 &&
+            same_matrix_bits(solver.green(), before),
+        "cadence setter preserves the current Green matrix");
+  for (int interval : {0, -1}) {
+    bool threw = false;
+    try {
+      solver.set_green_rebuild_interval(interval);
+    } catch (const std::invalid_argument&) {
+      threw = true;
+    }
+    check(threw && solver.params().green_rebuild_interval == 3,
+          "cadence setter rejects an invalid interval without changing state");
+  }
+}
+
 bool test_interval_case(int interval, int lx, int ly, int slices, double dtau,
                         std::uint64_t seed) {
   dqmc::Parameters params;
@@ -90,6 +113,7 @@ bool test_interval_case(int interval, int lx, int ly, int slices, double dtau,
 
 int main() {
   test_invalid_intervals();
+  test_interval_setter();
   int selected_interval = 0;
   for (int interval : {1, 2, 4, 8, 16, 32}) {
     bool interval_passes = true;

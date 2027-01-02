@@ -230,6 +230,11 @@ void Solver::initialize() {
   attempted_ = 0;
 }
 
+void Solver::set_green_rebuild_interval(int interval) {
+  if (interval <= 0) throw std::invalid_argument("invalid Green rebuild interval");
+  params_.green_rebuild_interval = interval;
+}
+
 void Solver::rebuild_bmatrices() {
   bmat_.assign(params_.slices, Matrix::Zero(nsites_, nsites_));
   for (int l = 0; l < params_.slices; ++l) {
@@ -242,6 +247,9 @@ void Solver::rebuild_bmatrices() {
 WideMatrix Solver::green_at_slice_wide(int slice) const {
   if (slice < 0 || slice >= params_.slices)
     throw std::out_of_range("invalid slice");
+#ifdef DQMC_LU_TRACE
+  detail::LuTraceScope lu_trace_scope(slice);
+#endif
   auto product = detail::identity_ldr(nsites_);
   for (int l = slice; l < params_.slices; ++l)
     product = detail::prepend_ldr(product, bmat_[l]);

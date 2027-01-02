@@ -59,3 +59,15 @@ add_test(NAME parallel_real
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_parallel_real.py
     --executable $<TARGET_FILE:dqmc_run>)
 set_tests_properties(parallel_real PROPERTIES RUN_SERIAL TRUE)
+
+option(DQMC_ENABLE_LU_TRACE "Build the host LU characterization replay" OFF)
+if(DQMC_ENABLE_LU_TRACE)
+  add_library(dqmc_core_lu_trace src/dqmc.cpp src/current.cpp src/checkpoint.cpp)
+  target_include_directories(dqmc_core_lu_trace PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+  target_link_libraries(dqmc_core_lu_trace PUBLIC Eigen3::Eigen)
+  target_compile_definitions(dqmc_core_lu_trace PUBLIC DQMC_LU_TRACE)
+  target_compile_options(dqmc_core_lu_trace PRIVATE -Wall -Wextra -Wpedantic)
+  add_executable(lu_replay analysis/lu_replay.cpp)
+  target_link_libraries(lu_replay PRIVATE dqmc_core_lu_trace)
+  target_compile_options(lu_replay PRIVATE -Wall -Wextra -Wpedantic)
+endif()

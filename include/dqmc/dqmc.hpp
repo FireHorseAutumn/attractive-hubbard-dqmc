@@ -91,6 +91,7 @@ public:
   double max_green_diagonal_drift() const { return max_green_diagonal_drift_; }
   bool green_drift_finite() const { return green_drift_finite_; }
   const Parameters& params() const { return params_; }
+  void set_green_rebuild_interval(int interval);
 
 private:
   struct UninitializedTag {};
