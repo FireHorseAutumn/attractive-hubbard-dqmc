@@ -182,6 +182,7 @@ struct DeviceStatus {
   std::size_t row;
   std::size_t column;
   std::size_t pivot_count;
+  int stop;
 };
 
 __device__ void initialize_status(DeviceStatus* status, std::size_t n) {
@@ -190,6 +191,7 @@ __device__ void initialize_status(DeviceStatus* status, std::size_t n) {
   status->row = 0;
   status->column = 0;
   status->pivot_count = n;
+  status->stop = 0;
 }
 
 __device__ void set_failure(DeviceStatus* status, NumericalFailure failure,
@@ -440,7 +442,7 @@ __global__ void qr_factor_kernel(Real* packed, Real* tau,
 }
 
 template <typename Real>
-__global__ void qr_factor_parallel_kernel(
+__global__ void qr_factor_single_block_kernel(
     Real* packed, Real* tau, int* row_transpositions,
     int* column_transpositions, Pivot<Real>* pivots, std::size_t n,
     bool full_pivot, DeviceStatus* status) {
@@ -708,7 +710,193 @@ __global__ void form_qr_kernel(const Real* packed, const Real* tau,
 }
 
 template <typename Real>
-__global__ void form_qr_parallel_kernel(
+__global__ void qr_initialize_kernel(Real* tau, int* row_transpositions,
+                                     int* column_transpositions, std::size_t n,
+                                     DeviceStatus* status) {
+  if (blockIdx.x != 0 || threadIdx.x != 0) return;
+  initialize_status(status, n);
+  for (std::size_t index = 0; index < n; ++index) {
+    row_transpositions[index] = static_cast<int>(index);
+    column_transpositions[index] = static_cast<int>(index);
+    tau[index] = real_zero<Real>();
+  }
+}
+
+template <typename Real>
+__global__ void qr_pivot_search_kernel(const Real* packed,
+                                       Pivot<Real>* candidates, std::size_t n,
+                                       std::size_t k, DeviceStatus* status) {
+  const std::size_t column =
+      k + static_cast<std::size_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (column >= n || status->failure >= 0 || status->stop != 0) return;
+  Pivot<Real> candidate{};
+  candidate.row = k;
+  candidate.column = column;
+  candidate.flat_index = k + n * column;
+  candidate.magnitude = real_zero<Real>();
+  bool found = false;
+  for (std::size_t row = k; row < n; ++row) {
+    const Real value = packed[row + n * column];
+    if (!isfinite(value)) {
+      set_failure(status,
+                  row == k && column == k
+                      ? NumericalFailure::NonFiniteDiagonal
+                      : NumericalFailure::NonFiniteValue,
+                  k, row, column);
+      return;
+    }
+    const Real magnitude = real_abs(value);
+    if (!found || real_gt(magnitude, candidate.magnitude)) {
+      found = true;
+      candidate.magnitude = magnitude;
+      candidate.row = row;
+    }
+  }
+  candidate.flat_index = candidate.row + n * column;
+  candidates[column] = candidate;
+}
+
+template <typename Real>
+__global__ void qr_factor_step_kernel(Real* packed, Real* tau,
+                                      int* row_transpositions,
+                                      int* column_transpositions,
+                                      Pivot<Real>* pivots, std::size_t n,
+                                      std::size_t k, bool full_pivot,
+                                      DeviceStatus* status) {
+  if (blockIdx.x != 0 || threadIdx.x != 0 || status->failure >= 0 ||
+      status->stop != 0)
+    return;
+  Real maximum = real_zero<Real>();
+  std::size_t pivot_row = k;
+  std::size_t pivot_column = k;
+  bool found = false;
+  for (std::size_t column = k; column < n; ++column) {
+    const Pivot<Real>& candidate = pivots[column];
+    if (!found || real_gt(candidate.magnitude, maximum)) {
+      found = true;
+      maximum = candidate.magnitude;
+      pivot_row = candidate.row;
+      pivot_column = column;
+    }
+  }
+
+  pivots[k].row = pivot_row;
+  pivots[k].column = pivot_column;
+  pivots[k].flat_index = pivot_row + n * pivot_column;
+  pivots[k].magnitude = maximum;
+
+  if (full_pivot) {
+    const Real biggest = k == 0 ? maximum : pivots[0].magnitude;
+    const Real precision = real_mul(
+        qr_epsilon<Real>(), real_from_fp64<Real>(static_cast<double>(n)));
+    if (real_le(maximum, real_mul(biggest, precision))) {
+      status->pivot_count = k;
+      for (std::size_t index = k; index < n; ++index) {
+        row_transpositions[index] = static_cast<int>(index);
+        column_transpositions[index] = static_cast<int>(index);
+        tau[index] = real_zero<Real>();
+      }
+      for (std::size_t index = k; index < n; ++index) {
+        const Real diagonal = packed[index + n * index];
+        if (!isfinite(diagonal)) {
+          set_failure(status, NumericalFailure::NonFiniteDiagonal, index,
+                      index, index);
+          return;
+        }
+        if (exact_zero(diagonal)) {
+          set_failure(status, NumericalFailure::ZeroDiagonal, index, index,
+                      index);
+          return;
+        }
+      }
+      status->stop = 1;
+      return;
+    }
+    row_transpositions[k] = static_cast<int>(pivot_row);
+    column_transpositions[k] = static_cast<int>(pivot_column);
+    if (pivot_row != k) {
+      for (std::size_t column = k; column < n; ++column) {
+        const Real temporary = packed[k + n * column];
+        packed[k + n * column] = packed[pivot_row + n * column];
+        packed[pivot_row + n * column] = temporary;
+      }
+    }
+    if (pivot_column != k) {
+      for (std::size_t row = 0; row < n; ++row) {
+        const Real temporary = packed[row + n * k];
+        packed[row + n * k] = packed[row + n * pivot_column];
+        packed[row + n * pivot_column] = temporary;
+      }
+    }
+  }
+
+  const Real c0 = packed[k + n * k];
+  Real tail_squared_norm = real_zero<Real>();
+  for (std::size_t row = k + 1; row < n; ++row) {
+    tail_squared_norm =
+        real_add(tail_squared_norm,
+                 real_mul(packed[row + n * k], packed[row + n * k]));
+  }
+  if (!isfinite(tail_squared_norm)) {
+    set_failure(status, NumericalFailure::NonFiniteDiagonal, k, k, k);
+    return;
+  }
+
+  Real beta = c0;
+  tau[k] = real_zero<Real>();
+  if (real_le(tail_squared_norm, minimum_normal<Real>())) {
+    for (std::size_t row = k + 1; row < n; ++row)
+      packed[row + n * k] = real_zero<Real>();
+  } else {
+    const Real norm_squared = real_add(real_mul(c0, c0), tail_squared_norm);
+    if (!isfinite(norm_squared)) {
+      set_failure(status, NumericalFailure::NonFiniteDiagonal, k, k, k);
+      return;
+    }
+    beta = real_sqrt(norm_squared);
+    if (real_ge(c0, real_zero<Real>())) beta = real_neg(beta);
+    if (!isfinite(beta)) {
+      set_failure(status, NumericalFailure::NonFiniteDiagonal, k, k, k);
+      return;
+    }
+    const Real denominator = real_sub(c0, beta);
+    tau[k] = real_div(real_sub(beta, c0), beta);
+    if (!isfinite(tau[k])) {
+      set_failure(status, NumericalFailure::NonFiniteDiagonal, k, k, k);
+      return;
+    }
+    for (std::size_t row = k + 1; row < n; ++row) {
+      const Real essential = real_div(packed[row + n * k], denominator);
+      if (!isfinite(essential)) {
+        set_failure(status, NumericalFailure::NonFiniteValue, k, row, k);
+        return;
+      }
+      packed[row + n * k] = essential;
+    }
+  }
+  packed[k + n * k] = beta;
+  if (!isfinite(beta)) {
+    set_failure(status, NumericalFailure::NonFiniteDiagonal, k, k, k);
+    return;
+  }
+  if (exact_zero(beta))
+    set_failure(status, NumericalFailure::ZeroDiagonal, k, k, k);
+}
+
+template <typename Real>
+__global__ void qr_reflector_kernel(Real* packed, const Real* tau,
+                                    std::size_t n, std::size_t k,
+                                    DeviceStatus* status) {
+  const std::size_t column = k + 1 +
+      static_cast<std::size_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (column >= n || status->failure >= 0 || status->stop != 0 ||
+      exact_zero(tau[k]))
+    return;
+  apply_reflector_column(packed, packed, tau, n, k, column, status);
+}
+
+template <typename Real>
+__global__ void form_qr_single_block_kernel(
     const Real* packed, const Real* tau, const int* row_transpositions, Real* q,
     Real* r, std::size_t n, bool full_pivot, DeviceStatus* status) {
   __shared__ DeviceStatus column_status[128];
@@ -760,6 +948,40 @@ __global__ void form_qr_parallel_kernel(
     if (found_failure)
       set_failure(status, NumericalFailure::NonFiniteValue, selected.step,
                   selected.row, selected.column);
+  }
+}
+
+template <typename Real>
+__global__ void form_qr_parallel_kernel(
+    const Real* packed, const Real* tau, const int* row_transpositions, Real* q,
+    Real* r, std::size_t n, bool full_pivot, DeviceStatus* status) {
+  if (status->failure >= 0) return;
+  const std::size_t first_column =
+      static_cast<std::size_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  const std::size_t stride =
+      static_cast<std::size_t>(gridDim.x) * blockDim.x;
+  for (std::size_t column = first_column; column < n; column += stride) {
+    for (std::size_t row = 0; row < n; ++row) {
+      const std::size_t index = row + n * column;
+      q[index] = real_from_fp64<Real>(row == column ? 1.0 : 0.0);
+      r[index] = row <= column ? packed[index] : real_zero<Real>();
+    }
+    for (std::size_t remaining = n; remaining > 0; --remaining) {
+      const std::size_t k = remaining - 1;
+      if (status->failure >= 0) return;
+      if (column >= k && !exact_zero(tau[k]) &&
+          !apply_reflector_column(q, packed, tau, n, k, column, status))
+        return;
+      if (full_pivot) {
+        const std::size_t other =
+            static_cast<std::size_t>(row_transpositions[k]);
+        if (other != k) {
+          const Real temporary = q[k + n * column];
+          q[k + n * column] = q[other + n * column];
+          q[other + n * column] = temporary;
+        }
+      }
+    }
   }
 }
 
@@ -1444,11 +1666,37 @@ QrFactorization<Real> factorize_qr(const DeviceMatrix<Real>& matrix,
   DeviceBuffer<Pivot<Real>> pivots(n, "QR pivots");
   DeviceBuffer<DeviceStatus> status(1, "QR status");
 
-  qr_factor_parallel_kernel<<<1, 128>>>(
-      packed.data(), tau.data(), row_transpositions.data(),
-      column_transpositions.data(), pivots.data(), n, full_pivot, status.data());
-  finish_kernel("Householder QR factorization");
-  DeviceStatus factor_status = download_status(status);
+  DeviceStatus factor_status{};
+  if (n <= 2) {
+    qr_factor_single_block_kernel<<<1, 128>>>(
+        packed.data(), tau.data(), row_transpositions.data(),
+        column_transpositions.data(), pivots.data(), n, full_pivot,
+        status.data());
+    finish_kernel("single-block Householder QR factorization");
+    factor_status = download_status(status);
+  } else {
+    qr_initialize_kernel<<<1, 1>>>(tau.data(), row_transpositions.data(),
+                                   column_transpositions.data(), n, status.data());
+    for (std::size_t k = 0; k < n; ++k) {
+      const unsigned int pivot_blocks =
+          static_cast<unsigned int>((n - k + 31) / 32);
+      qr_pivot_search_kernel<<<pivot_blocks, 32>>>(
+          packed.data(), pivots.data(), n, k, status.data());
+      qr_factor_step_kernel<<<1, 1>>>(
+          packed.data(), tau.data(), row_transpositions.data(),
+          column_transpositions.data(), pivots.data(), n, k, full_pivot,
+          status.data());
+      if (k + 1 < n) {
+        const unsigned int reflector_blocks =
+            static_cast<unsigned int>((n - k - 1 + 31) / 32);
+        qr_reflector_kernel<<<reflector_blocks, 32>>>(
+            packed.data(), tau.data(), n, k, status.data());
+      }
+      finish_kernel("multi-block Householder QR factorization step");
+      factor_status = download_status(status);
+      if (factor_status.failure >= 0 || factor_status.stop != 0) break;
+    }
+  }
   if (factor_status.failure >= 0) {
     check_cuda(cudaMemcpy(packed.data(), matrix.data(),
                           matrix.size() * sizeof(Real), cudaMemcpyDeviceToDevice),
@@ -1462,9 +1710,15 @@ QrFactorization<Real> factorize_qr(const DeviceMatrix<Real>& matrix,
   }
   throw_if_failure(factor_status, call_site, NumericalOperation::HouseholderQr);
   const std::size_t nonzero_pivots = factor_status.pivot_count;
-  form_qr_parallel_kernel<<<1, 128>>>(
-      packed.data(), tau.data(), row_transpositions.data(), q.data(), r.data(),
-      n, full_pivot, status.data());
+  if (n <= 2) {
+    form_qr_single_block_kernel<<<1, 128>>>(
+        packed.data(), tau.data(), row_transpositions.data(), q.data(), r.data(),
+        n, full_pivot, status.data());
+  } else {
+    form_qr_parallel_kernel<<<static_cast<unsigned int>((n + 31) / 32), 32>>>(
+        packed.data(), tau.data(), row_transpositions.data(), q.data(), r.data(),
+        n, full_pivot, status.data());
+  }
   finish_kernel("Householder QR Q formation");
   DeviceStatus form_status = download_status(status);
   if (form_status.failure >= 0) {
