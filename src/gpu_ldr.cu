@@ -183,6 +183,7 @@ struct DeviceStatus {
   std::size_t column;
   std::size_t pivot_count;
   int stop;
+  int vector_enabled;
 };
 
 __device__ void initialize_status(DeviceStatus* status, std::size_t n) {
@@ -192,6 +193,7 @@ __device__ void initialize_status(DeviceStatus* status, std::size_t n) {
   status->column = 0;
   status->pivot_count = n;
   status->stop = 0;
+  status->vector_enabled = 0;
 }
 
 __device__ void set_failure(DeviceStatus* status, NumericalFailure failure,
@@ -756,8 +758,9 @@ __global__ void qr_pivot_search_kernel(const Real* packed,
   candidates[column] = candidate;
 }
 
+
 template <typename Real>
-__global__ void qr_factor_step_kernel(Real* packed, Real* tau,
+__global__ void qr_factor_step_kernel(Real* packed, Real* tau, Real* work,
                                       int* row_transpositions,
                                       int* column_transpositions,
                                       Pivot<Real>* pivots, std::size_t n,
@@ -832,6 +835,7 @@ __global__ void qr_factor_step_kernel(Real* packed, Real* tau,
 
   const Real c0 = packed[k + n * k];
   Real tail_squared_norm = real_zero<Real>();
+  status->vector_enabled = 0;
   for (std::size_t row = k + 1; row < n; ++row) {
     tail_squared_norm =
         real_add(tail_squared_norm,
@@ -859,19 +863,12 @@ __global__ void qr_factor_step_kernel(Real* packed, Real* tau,
       set_failure(status, NumericalFailure::NonFiniteDiagonal, k, k, k);
       return;
     }
-    const Real denominator = real_sub(c0, beta);
+    work[k] = real_sub(c0, beta);
+    status->vector_enabled = 1;
     tau[k] = real_div(real_sub(beta, c0), beta);
     if (!isfinite(tau[k])) {
       set_failure(status, NumericalFailure::NonFiniteDiagonal, k, k, k);
       return;
-    }
-    for (std::size_t row = k + 1; row < n; ++row) {
-      const Real essential = real_div(packed[row + n * k], denominator);
-      if (!isfinite(essential)) {
-        set_failure(status, NumericalFailure::NonFiniteValue, k, row, k);
-        return;
-      }
-      packed[row + n * k] = essential;
     }
   }
   packed[k + n * k] = beta;
@@ -881,6 +878,23 @@ __global__ void qr_factor_step_kernel(Real* packed, Real* tau,
   }
   if (exact_zero(beta))
     set_failure(status, NumericalFailure::ZeroDiagonal, k, k, k);
+}
+
+template <typename Real>
+__global__ void qr_householder_vector_kernel(Real* packed, const Real* work,
+                                             std::size_t n, std::size_t k,
+                                             DeviceStatus* status) {
+  const std::size_t row = k + 1 +
+      static_cast<std::size_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+  if (row >= n || status->failure >= 0 || status->stop != 0 ||
+      status->vector_enabled == 0)
+    return;
+  const Real essential = real_div(packed[row + n * k], work[k]);
+  if (!isfinite(essential)) {
+    set_failure(status, NumericalFailure::NonFiniteValue, k, row, k);
+    return;
+  }
+  packed[row + n * k] = essential;
 }
 
 template <typename Real>
@@ -1661,6 +1675,7 @@ QrFactorization<Real> factorize_qr(const DeviceMatrix<Real>& matrix,
   DeviceMatrix<Real> q(n);
   DeviceMatrix<Real> r(n);
   DeviceVector<Real> tau(n);
+  DeviceVector<Real> work(n);
   DeviceBuffer<int> row_transpositions(n, "QR row transpositions");
   DeviceBuffer<int> column_transpositions(n, "QR column transpositions");
   DeviceBuffer<Pivot<Real>> pivots(n, "QR pivots");
@@ -1683,12 +1698,14 @@ QrFactorization<Real> factorize_qr(const DeviceMatrix<Real>& matrix,
       qr_pivot_search_kernel<<<pivot_blocks, 32>>>(
           packed.data(), pivots.data(), n, k, status.data());
       qr_factor_step_kernel<<<1, 1>>>(
-          packed.data(), tau.data(), row_transpositions.data(),
+          packed.data(), tau.data(), work.data(), row_transpositions.data(),
           column_transpositions.data(), pivots.data(), n, k, full_pivot,
           status.data());
       if (k + 1 < n) {
         const unsigned int reflector_blocks =
             static_cast<unsigned int>((n - k - 1 + 31) / 32);
+        qr_householder_vector_kernel<<<reflector_blocks, 32>>>(
+            packed.data(), work.data(), n, k, status.data());
         qr_reflector_kernel<<<reflector_blocks, 32>>>(
             packed.data(), tau.data(), n, k, status.data());
       }
