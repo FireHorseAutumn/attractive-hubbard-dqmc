@@ -8,12 +8,9 @@ The target is one reproducible `Tc/t` estimate for the two-dimensional attractiv
 
 **Current position: step 3 complete.** Steps 1 through 3 are complete. The long-double candidate is frozen with interval-one Green rebuilds. All nine required checks pass across the full-suite attempt and the explained CLI fixture rerun. Frozen commit `51657a0fc9c29ffb48b96093a46fa50bc3f2b363`. The frozen identity is in `step3_final_identity.txt`, and the outcome is in `docs/STEP3_VALIDATION_OUTCOME_20261231.md`.
 
-**Next action:** review [the bounded GPU replay design](docs/GPU_REPLAY_DESIGN_20270101.md) with Ian. Tight-binding Q1/Q4 review and the Kubo R5 merge are complete. The design defines the implementation and correctness contract only; it does not activate GPU implementation, Step 4, a performance session, or production.
+**Next action:** execute the LU characterization probe and G0-G2 from [the bounded GPU replay design](docs/GPU_REPLAY_DESIGN_20270101.md), then run the bounded replay through G6. Cwen PR #37 is live and the CPU/GPU resources were idle at activation.
 
-The precision-aware GPU replay experiment remains deferred until a later joint
-session with Ian. Step 4 waits for the GPU prototype's disposition; steps 5
-through 8 remain gated. Production requires a valid remediated shakedown and a
-separate owner-approved grid plan. No production `Tc` launch is approved.
+Ian activated the GPU replay and Step 4 after publication of the seven-PR x86 migration. Step 4 follows the replay disposition with the better validated backend. The GPU double-double candidate is the option to beat; the frozen host long-double solver at `51657a0` is the correctness baseline and fallback. Steps 5 through 8 remain gated. Production requires a valid remediated shakedown and a separate owner-approved grid plan. No production `Tc` launch or performance session is approved.
 
 This file is the sole owner of the current plan, current position, and next action, including the order of work and its gates. `STATE.md` owns dated evidence and publication state. `HANDOFF.md` owns implementation and reproduction details.
 
@@ -66,9 +63,9 @@ The frozen numerical source uses long double for the LDR product, Green updates,
 
 
 
-**Status: design drafted for joint review; implementation deferred.**
+**Status: implementation active at LU characterization and G0-G2.**
 
-The [2027-01-01 GPU replay design](docs/GPU_REPLAY_DESIGN_20270101.md) fixes the bounded replay evidence, exact-trajectory requirements, arithmetic and residency contracts, validation ladder, and stop rules. Its input and reference hashes were rechecked against the preserved artifacts. No GPU implementation has started.
+The [2027-01-01 GPU replay design](docs/GPU_REPLAY_DESIGN_20270101.md) fixes the bounded replay evidence, exact-trajectory requirements, arithmetic and residency contracts, validation ladder, and stop rules. Its input and reference hashes were rechecked against the preserved artifacts. Ian settled the LU, FP64-crossing, diagnostics, and mid-sweep-failure decisions before activation.
 
 Ian approved this experiment on 2026-12-31. The GPU upgrade is an independent systems result, with the attractive-Hubbard `Tc` as its scientific workload. The initial platform is the RTX 5060 Laptop GPU. No GPU backend exists yet.
 
@@ -88,7 +85,7 @@ Start with the bounded replay. A correct prototype may then proceed to the compl
 
 ## 4. Revalidate density and run the remediated shakedown
 
-**Status: deferred until the GPU prototype's disposition.**
+**Status: activated after the bounded replay disposition, with either validated backend.**
 
 Reconfirm the fixed-mu density under the selected remediated source with the declared independent-validation procedure. If the mean falls outside `[0.48, 0.52]`, stop and use the bounded calibration protocol. Do not carry the old calibration forward silently.
 

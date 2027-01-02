@@ -26,7 +26,7 @@ One useful convergence check is the current response at `beta=8`. Reducing the i
 
 This is a discretization-convergence check, not a `Tc` result. Exhaustive-field response tests through five time slices, nonzero-momentum checks, NaN/Inf rejection, and long-slice scans are also included.
 
-[ROADMAP.md](ROADMAP.md) owns the gated sequence from Green remediation through a reproducible `Tc` estimate. It also owns the approved precision-aware GPU replay experiment, which is deferred until a later joint session with Ian and uses the preserved sweep-140 replay as its first correctness gate. [HANDOFF.md](HANDOFF.md) contains the complete validation record and reproduction details. [docs/MODEL.md](docs/MODEL.md) gives the Hamiltonian, determinant update, response formulas, and sign conventions.
+[ROADMAP.md](ROADMAP.md) owns the gated sequence from Green remediation through a reproducible `Tc` estimate. It also owns the active precision-aware GPU replay, which uses the preserved sweep-140 replay as its first correctness gate, and the subsequent remediated Step 4 shakedown. [HANDOFF.md](HANDOFF.md) contains the complete validation record and reproduction details. [docs/MODEL.md](docs/MODEL.md) gives the Hamiltonian, determinant update, response formulas, and sign conventions.
 
 ## Build and test
 

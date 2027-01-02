@@ -1,4 +1,4 @@
-#include "dqmc/dqmc.hpp"
+#include "checkpoint_internal.hpp"
 
 #include <cstdio>
 #include <cstring>
@@ -7,6 +7,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace dqmc {
 namespace {
@@ -69,43 +70,45 @@ class Reader {
 
 }  // namespace
 
-void Solver::save_checkpoint(const std::string& path,
-                             std::uint64_t sweep_tag) const {
-  if (params_.slices % params_.green_rebuild_interval != 0 &&
-      !params_.recompute_after_sweep)
+namespace detail {
+
+void write_checkpoint(const std::string& path, const CheckpointState& state) {
+  const Parameters& params = state.params;
+  if (params.slices % params.green_rebuild_interval != 0 &&
+      !params.recompute_after_sweep)
     throw std::runtime_error(
         "checkpointing requires a boundary Green rebuild");
 
   std::string buffer;
   std::uint64_t hash = 14695981039346656037ULL;
   put_blob(buffer, hash, kMagic, sizeof(kMagic));
-  put(buffer, hash, checkpoint_version);
-  put(buffer, hash, params_.lx);
-  put(buffer, hash, params_.ly);
-  put(buffer, hash, params_.slices);
-  put(buffer, hash, params_.t);
-  put(buffer, hash, params_.abs_u);
-  put(buffer, hash, params_.mu);
-  put(buffer, hash, params_.dtau);
-  put(buffer, hash, params_.seed);
+  put(buffer, hash, Solver::checkpoint_version);
+  put(buffer, hash, params.lx);
+  put(buffer, hash, params.ly);
+  put(buffer, hash, params.slices);
+  put(buffer, hash, params.t);
+  put(buffer, hash, params.abs_u);
+  put(buffer, hash, params.mu);
+  put(buffer, hash, params.dtau);
+  put(buffer, hash, params.seed);
   const std::uint32_t interval =
-      static_cast<std::uint32_t>(params_.green_rebuild_interval);
-  const std::uint8_t after_sweep = params_.recompute_after_sweep ? 1 : 0;
+      static_cast<std::uint32_t>(params.green_rebuild_interval);
+  const std::uint8_t after_sweep = params.recompute_after_sweep ? 1 : 0;
   put(buffer, hash, interval);
   put(buffer, hash, after_sweep);
-  put(buffer, hash, accepted_);
-  put(buffer, hash, attempted_);
-  put(buffer, hash, sweep_tag);
+  put(buffer, hash, state.accepted);
+  put(buffer, hash, state.attempted);
+  put(buffer, hash, state.sweep_tag);
 
-  const std::uint64_t field_count = fields_.size();
+  const std::uint64_t field_count = state.fields.size();
   put(buffer, hash, field_count);
-  put_blob(buffer, hash, fields_.data(), field_count);
+  put_blob(buffer, hash, state.fields.data(), field_count);
 
-  for (const Matrix& b : bmat_)
+  for (const Matrix& b : state.bmat)
     put_blob(buffer, hash, b.data(), sizeof(double) * b.size());
 
   std::ostringstream rng_stream;
-  rng_stream << rng_;
+  rng_stream << state.rng;
   const std::string rng_text = rng_stream.str();
   const std::uint64_t rng_size = rng_text.size();
   put(buffer, hash, rng_size);
@@ -124,7 +127,7 @@ void Solver::save_checkpoint(const std::string& path,
     throw std::runtime_error("checkpoint rename failed");
 }
 
-Solver Solver::load_checkpoint(const std::string& path) {
+CheckpointState read_checkpoint(const std::string& path) {
   std::ifstream in(path, std::ios::binary | std::ios::ate);
   if (!in) throw std::runtime_error("cannot open checkpoint");
   const std::streamsize size = in.tellg();
@@ -142,10 +145,11 @@ Solver Solver::load_checkpoint(const std::string& path) {
   if (std::memcmp(magic, kMagic, sizeof(kMagic)) != 0)
     throw std::runtime_error("not a DQMC checkpoint");
   const std::uint32_t version = reader.get<std::uint32_t>();
-  if (version != 1 && version != checkpoint_version)
+  if (version != 1 && version != Solver::checkpoint_version)
     throw std::runtime_error("unsupported checkpoint version");
 
-  Parameters params;
+  CheckpointState state;
+  Parameters& params = state.params;
   params.lx = reader.get<int>();
   params.ly = reader.get<int>();
   params.slices = reader.get<int>();
@@ -173,23 +177,27 @@ Solver Solver::load_checkpoint(const std::string& path) {
     params.recompute_after_sweep = after_sweep != 0;
   }
 
-  Solver solver(params, UninitializedTag{});
-  solver.accepted_ = reader.get<std::uint64_t>();
-  solver.attempted_ = reader.get<std::uint64_t>();
-  solver.sweep_tag_ = reader.get<std::uint64_t>();
+  if (params.lx <= 0 || params.ly <= 0 || params.slices <= 0 ||
+      params.dtau <= 0.0 || params.green_rebuild_interval <= 0)
+    throw std::runtime_error("invalid DQMC checkpoint parameters");
 
+  state.accepted = reader.get<std::uint64_t>();
+  state.attempted = reader.get<std::uint64_t>();
+  state.sweep_tag = reader.get<std::uint64_t>();
+
+  const int nsites = params.lx * params.ly;
   const std::uint64_t field_count = reader.get<std::uint64_t>();
   if (field_count !=
-      static_cast<std::uint64_t>(solver.nsites_) * params.slices)
+      static_cast<std::uint64_t>(nsites) * params.slices)
     throw std::runtime_error("checkpoint field count mismatch");
-  solver.fields_.resize(field_count);
-  reader.get_blob(solver.fields_.data(), field_count);
-  for (const auto field : solver.fields_)
+  state.fields.resize(field_count);
+  reader.get_blob(state.fields.data(), field_count);
+  for (const auto field : state.fields)
     if (field != -1 && field != 1)
       throw std::runtime_error("checkpoint field value out of range");
 
-  solver.bmat_.assign(params.slices, Matrix(solver.nsites_, solver.nsites_));
-  for (Matrix& b : solver.bmat_)
+  state.bmat.assign(params.slices, Matrix(nsites, nsites));
+  for (Matrix& b : state.bmat)
     reader.get_blob(b.data(), sizeof(double) * b.size());
 
   const std::uint64_t rng_size = reader.get<std::uint64_t>();
@@ -205,9 +213,30 @@ Solver Solver::load_checkpoint(const std::string& path) {
     throw std::runtime_error("checkpoint checksum mismatch");
 
   std::istringstream rng_stream(rng_text);
-  rng_stream >> solver.rng_;
+  rng_stream >> state.rng;
   if (!rng_stream) throw std::runtime_error("checkpoint RNG state unreadable");
 
+  return state;
+}
+
+}  // namespace detail
+
+void Solver::save_checkpoint(const std::string& path,
+                             std::uint64_t sweep_tag) const {
+  const detail::CheckpointState state{params_, accepted_, attempted_, sweep_tag,
+                                      fields_, bmat_, rng_};
+  detail::write_checkpoint(path, state);
+}
+
+Solver Solver::load_checkpoint(const std::string& path) {
+  detail::CheckpointState state = detail::read_checkpoint(path);
+  Solver solver(state.params, UninitializedTag{});
+  solver.accepted_ = state.accepted;
+  solver.attempted_ = state.attempted;
+  solver.sweep_tag_ = state.sweep_tag;
+  solver.fields_ = std::move(state.fields);
+  solver.bmat_ = std::move(state.bmat);
+  solver.rng_ = std::move(state.rng);
   solver.green_ = solver.green_at_slice_wide(0);
   return solver;
 }

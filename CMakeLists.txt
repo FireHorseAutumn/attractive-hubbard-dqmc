@@ -29,6 +29,8 @@ add_test(NAME current_cadence COMMAND test_current 2)
 
 add_executable(test_checkpoint tests/test_checkpoint.cpp)
 target_link_libraries(test_checkpoint PRIVATE dqmc_core)
+target_compile_definitions(test_checkpoint PRIVATE
+  DQMC_TEST_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data/cli_reference")
 target_compile_options(test_checkpoint PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME checkpoint COMMAND test_checkpoint)
 

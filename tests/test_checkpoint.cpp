@@ -58,6 +58,23 @@ bool same_matrix_bits(const dqmc::Matrix& a, const dqmc::Matrix& b) {
          std::memcmp(a.data(), b.data(), sizeof(double) * a.size()) == 0;
 }
 
+bool same_parameters(const dqmc::Parameters& a, const dqmc::Parameters& b) {
+  return a.lx == b.lx && a.ly == b.ly && a.slices == b.slices &&
+         a.t == b.t && a.abs_u == b.abs_u && a.mu == b.mu &&
+         a.dtau == b.dtau && a.seed == b.seed &&
+         a.green_rebuild_interval == b.green_rebuild_interval &&
+         a.recompute_after_sweep == b.recompute_after_sweep;
+}
+
+std::string read_bytes(const std::string& path) {
+  std::ifstream in(path, std::ios::binary | std::ios::ate);
+  const std::streamsize size = in.tellg();
+  in.seekg(0);
+  std::string bytes(static_cast<size_t>(size), '\0');
+  in.read(bytes.data(), size);
+  return bytes;
+}
+
 void bitwise_trajectory(const std::string& path, int interval,
                         bool recompute_after_sweep, const std::string& name) {
   const int total = 30;
@@ -100,6 +117,35 @@ void bitwise_trajectory(const std::string& path, int interval,
   check(resumed.accepted() == uninterrupted.accepted() &&
             resumed.attempted() == uninterrupted.attempted(),
         name + ": final counters match the uninterrupted run");
+}
+
+void version_one_readability(const std::string& fixture_dir,
+                             const std::string& resaved_path) {
+  const std::string v1_path = fixture_dir + "/checkpoint_v1.bin";
+  const std::string v2_path = fixture_dir + "/checkpoint.bin";
+  dqmc::Solver v1 = dqmc::Solver::load_checkpoint(v1_path);
+  dqmc::Solver v2 = dqmc::Solver::load_checkpoint(v2_path);
+
+  check(same_parameters(v1.params(), v2.params()),
+        "version-1 loading preserves parameters and cadence");
+  check(v1.accepted() == v2.accepted() &&
+            v1.attempted() == v2.attempted() &&
+            v1.sweep_tag() == v2.sweep_tag(),
+        "version-1 loading preserves counters and sweep tag");
+  check(same_matrix_bits(v1.green(), v2.green()) &&
+            same_matrix_bits(v1.green(), v1.green_at_slice(0)),
+        "version-1 loading reproduces the immediate Green bits");
+  check(v1.green_rebuilds() == 0 && v2.green_rebuilds() == 0 &&
+            v1.max_green_frobenius_drift() == 0.0 &&
+            v2.max_green_frobenius_drift() == 0.0 &&
+            v1.max_green_diagonal_drift() == 0.0 &&
+            v2.max_green_diagonal_drift() == 0.0 &&
+            v1.green_drift_finite() && v2.green_drift_finite(),
+        "checkpoint loading leaves rebuild and drift diagnostics fresh");
+
+  v1.save_checkpoint(resaved_path, v1.sweep_tag());
+  check(read_bytes(resaved_path) == read_bytes(v2_path),
+        "version-1 checkpoint re-saves to the committed version-2 bytes");
 }
 
 void tamper_rejection(const std::string& path) {
@@ -165,6 +211,7 @@ int main() {
                      "per-sweep interval without a duplicate rebuild");
   tamper_rejection(path);
   save_guard(path);
+  version_one_readability(DQMC_TEST_FIXTURE_DIR, path);
   std::remove(path.c_str());
   std::remove((path + ".tmp").c_str());
   if (failures == 0) {
