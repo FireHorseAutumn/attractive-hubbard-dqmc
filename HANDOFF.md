@@ -21,7 +21,10 @@ G0 extracted the shared checkpoint codec at
 numerical path. The complete Release gate passed 9/9 in 9,050.53 seconds.
 Version-1 loading and byte-identical version-2 re-save are covered. Evidence is
 in `data/runs/gpu_replay_20270101/g0/attempt_0001/`. The pinned LU
-characterization is the current gate before G1/G2.
+characterization is the current gate before G1/G2. Attempt `0001` was stopped
+for possible power loss after ten complete sweeps and a partial sweep 111. Its
+partial artifacts are preserved without a gate verdict. Restart from the pinned
+input in `attempt_0002`; do not resume the partial sweep.
 
 [ROADMAP.md](ROADMAP.md) is the sole owner of the current plan, current
 position, and next action. This file retains implementation and reproduction

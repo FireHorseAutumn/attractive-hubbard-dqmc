@@ -10,7 +10,7 @@ The target is one reproducible `Tc/t` estimate for the two-dimensional attractiv
 
 The shared checkpoint codec is published at `2ebfe220ecd374cabdd524909f42fea0eab2065a`. Its complete Release gate passed 9/9 in 9,050.53 seconds, including version-1 readability and byte-identical version-2 re-save coverage. The default host numerical path is unchanged.
 
-**Next action:** complete the running LU characterization probe, then execute G1/G2 from [the bounded GPU replay design](docs/GPU_REPLAY_DESIGN_20270101.md) before the bounded replay through G6. Cwen PR #37 is live and the CPU/GPU resources were idle at activation.
+**Next action:** rerun the LU characterization probe in the predeclared `attempt_0002`, then execute G1/G2 from [the bounded GPU replay design](docs/GPU_REPLAY_DESIGN_20270101.md) before the bounded replay through G6. Attempt `0001` was stopped for possible power loss after ten complete sweeps and a partial sweep 111. Its diagnostics are preserved, with no gate verdict. Cwen PR #37 is live and the CPU/GPU resources were idle at activation.
 
 Ian activated the GPU replay and Step 4 after publication of the seven-PR x86 migration. Step 4 follows the replay disposition with the better validated backend. The GPU double-double candidate is the option to beat; the frozen host long-double solver at `51657a0` is the correctness baseline and fallback. Steps 5 through 8 remain gated. Production requires a valid remediated shakedown and a separate owner-approved grid plan. No production `Tc` launch or performance session is approved.
 
@@ -65,7 +65,7 @@ The frozen numerical source uses long double for the LDR product, Green updates,
 
 
 
-**Status: G0 complete; LU characterization active before G1/G2.**
+**Status: G0 complete; LU characterization paused before G1/G2, with a fresh attempt predeclared.**
 
 The [2027-01-01 GPU replay design](docs/GPU_REPLAY_DESIGN_20270101.md) fixes the bounded replay evidence, exact-trajectory requirements, arithmetic and residency contracts, validation ladder, and stop rules. Its input and reference hashes were rechecked against the preserved artifacts. Ian settled the LU, FP64-crossing, diagnostics, and mid-sweep-failure decisions before activation.
 
