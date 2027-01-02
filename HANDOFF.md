@@ -1,6 +1,6 @@
 # Validation and reproduction notes
 
-Updated 2027-01-01.
+Updated 2027-01-02.
 
 At source `5f993cd`, the determinant core, connected current-response path,
 checkpoint integrity,
@@ -31,14 +31,15 @@ nonzero pivots. Minimum nonzero pivot/max-pivot ratios were
 `identity_middle`. The simplified full-rank GPU LU contract applies to this host
 long-double trace only. Characterization tools are published at `b4d8896`.
 
-The GPU candidate is published at `0316f2b`. CUDA 13.2.51 and architecture 120
+The initial GPU candidate is published at `0316f2b`. CUDA 13.2.51 and architecture 120
 require the installed supported GCC 15 host compiler on this machine. The
 `gpu_real`, `gpu_matrix`, and `gpu_ldr` tests and analysis gate pass. TwoProd's
 normal-boundary oracle and a column-major test index were corrected. Tight DD
 reconstruction checks use independent 113-bit `__float128` products with their
 original tolerances. Evidence is in
-`data/runs/gpu_replay_20270101/g1_g2/attempt_0001/`. G3 is active; no backend
-selection or performance claim has been made.
+`data/runs/gpu_replay_20270101/g1_g2/attempt_0001/`.
+
+FP64 G3 passed all hard gates. The original DD attempt stopped incomplete after 3h11m with only its header and no checkpoint. Nsight showed 99.8 percent of initial DD kernel time in single-thread QR factorization and Q formation. Implementation increments `f60937e`, `9164749`, `99cc333`, and `cf579a2` parallelize QR/LU, pivots, Householder division, and reflector stages. Ordered dot sums and serial failure oracles remain intact. Focused GPU tests and racecheck pass. A row-major variant was rejected as slower. Complete profiling evidence is under `data/runs/gpu_replay_20270101/profiling/`. DD G3 passed in `dd/smoke_0002` with exact counters, 67 rebuilds, raw per-site drift `3.6076294216617678e-15`, diagonal drift `1.8469765978327978e-14`, and the pinned checkpoint. Its 11m33s wall time is correctness provenance only. G4 is next; backend selection and admitted performance claims remain pending.
 
 [ROADMAP.md](ROADMAP.md) is the sole owner of the current plan, current
 position, and next action. This file retains implementation and reproduction
