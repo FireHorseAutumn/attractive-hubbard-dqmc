@@ -6,7 +6,7 @@ Updated 2027-01-02.
 
 The target is one reproducible `Tc/t` estimate for the two-dimensional attractive Hubbard model at `<n>=0.5` and `U/t=-5`, with statistical, finite-size, and Trotter sensitivity reported separately. The comparison values from Fontenele et al. are `0.150 +/- 0.003` and `0.152 +/- 0.002`.
 
-**Current position: step 3, replay G0-G4 complete; G5 full DD replay active.** Steps 1 through 3 are complete. The long-double candidate is frozen with interval-one Green rebuilds. All nine required checks pass across the full-suite attempt and the explained CLI fixture rerun. Frozen commit `51657a0fc9c29ffb48b96093a46fa50bc3f2b363`. The frozen identity is in `step3_final_identity.txt`, and the outcome is in `docs/STEP3_VALIDATION_OUTCOME_20261231.md`.
+**Current position: step 3, replay G0-G4 complete; G5 halted by Ian after nine valid sweeps.** Steps 1 through 3 are complete. The long-double candidate is frozen with interval-one Green rebuilds. All nine required checks pass across the full-suite attempt and the explained CLI fixture rerun. Frozen commit `51657a0fc9c29ffb48b96093a46fa50bc3f2b363`. The frozen identity is in `step3_final_identity.txt`, and the outcome is in `docs/STEP3_VALIDATION_OUTCOME_20261231.md`.
 
 The shared checkpoint codec is published at `2ebfe220ecd374cabdd524909f42fea0eab2065a`. Its complete Release gate passed 9/9 in 9,050.53 seconds, including version-1 readability and byte-identical version-2 re-save coverage. The default host numerical path is unchanged.
 
@@ -14,9 +14,9 @@ The LU replay completed all 40 sweeps with exact trajectory and checkpoint equal
 
 The initial GPU replay candidate was published at `0316f2b9d616f7b048405432893fb1002bf4a49b`. CUDA 13.2.51, architecture 120, and the supported GCC 15 host compiler built `gpu_real`, `gpu_matrix`, `gpu_ldr`, and `gpu_drift_replay`. Tight DD reconstruction checks use independent 113-bit oracles without widened tolerances. FP64 G3 passed every hard gate. Profiling then showed that single-thread QR and LU dominated DD execution. Published implementation increments through `cf579a2b09bb02a204eec3709c658c45a8092709` parallelize QR, LU, pivot searches, Householder division, and reflector stages while preserving ordered arithmetic and serial failure oracles. Focused GPU tests and racecheck pass. DD G3 passed with exact counters, finite drift, and the pinned checkpoint. Full trajectory and backend selection remain pending.
 
-**Next action:** complete G5 in `data/runs/gpu_replay_20270101/dd/attempt_0001/`, then execute the predeclared G6 repeat and restart attempts if it passes. G4 passed in `fp64/complete_0001` with all 40 sweeps, exact counters, 2,680 rebuilds, the sweep-140 drift crossing, and the common checkpoint. The timed-out 27-sweep prefix and 13-sweep continuation are preserved. `analysis/merge_gpu_replay.py` reconstructs complete records from valid boundary segments and has analysis-suite coverage.
+**Next action:** no further GPU replay or Step 4 execution without fresh owner activation. Ian halted G5 after nine valid sweeps through sweep 109. The last boundary checkpoint and all artifacts are preserved. G6, G7, Step 4, production sizing, and the production grid are unlaunched. G4 passed in `fp64/complete_0001` with all 40 sweeps, exact counters, 2,680 rebuilds, the sweep-140 drift crossing, and the common checkpoint.
 
-Ian activated the GPU replay and Step 4 after publication of the seven-PR x86 migration. Step 4 follows the replay disposition with the better validated backend. The GPU double-double candidate is the option to beat; the frozen host long-double solver at `51657a0` is the correctness baseline and fallback. Steps 5 through 8 remain gated. Production requires a valid remediated shakedown and a separate owner-approved grid plan. No production `Tc` launch or performance session is approved.
+Ian activated the GPU replay and Step 4 after publication of the seven-PR x86 migration, then halted the DD replay after the remaining runtime proved unjustified. G0-G4 passed; G5 stopped after nine valid sweeps. G6, G7, and Step 4 are unlaunched. The frozen host long-double solver at `51657a0` remains the correctness baseline and fallback. Steps 5 through 8 remain gated. Production requires a valid remediated shakedown and a separate owner-approved grid plan. No production `Tc` launch or admitted performance session has occurred.
 
 This file is the sole owner of the current plan, current position, and next action, including the order of work and its gates. `STATE.md` owns dated evidence and publication state. `HANDOFF.md` owns implementation and reproduction details.
 
@@ -69,7 +69,7 @@ The frozen numerical source uses long double for the LDR product, Green updates,
 
 
 
-**Status: G0-G4 complete; G5 full DD replay active.**
+**Status: G0-G4 complete; G5 halted by Ian; GPU replay and later execution held.**
 
 The [2027-01-01 GPU replay design](docs/GPU_REPLAY_DESIGN_20270101.md) fixes the bounded replay evidence, exact-trajectory requirements, arithmetic and residency contracts, validation ladder, and stop rules. Its input and reference hashes were rechecked against the preserved artifacts. Ian settled the LU, FP64-crossing, diagnostics, and mid-sweep-failure decisions before activation.
 
@@ -93,7 +93,7 @@ Start with the bounded replay. A correct prototype may then proceed to the compl
 
 ## 4. Revalidate density and run the remediated shakedown
 
-**Status: activated after the bounded replay disposition, with either validated backend.**
+**Status: held by Ian's halt order. No Step 4 launch is authorized without fresh owner activation.**
 
 Reconfirm the fixed-mu density under the selected remediated source with the declared independent-validation procedure. If the mean falls outside `[0.48, 0.52]`, stop and use the bounded calibration protocol. Do not carry the old calibration forward silently.
 
