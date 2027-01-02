@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT / "analysis"))
 
 import compare_gpu_replay
 import compare_lu_replay
+import merge_gpu_replay
 import dqmc_stats
 import run_calibration
 import run_shakedown
@@ -437,6 +438,34 @@ class GpuReplayComparatorTests(unittest.TestCase):
             mismatch["field"] == "raw_max_green_frobenius_drift_per_site"
             for mismatch in changed["mismatches"]
         ))
+
+    def test_boundary_continuation_merges_rebuilds_and_cumulative_drift(self):
+        uninterrupted = [
+            self.record(101, 100, 200, 67, raw=0.1, cumulative=0.1),
+            self.record(102, 200, 400, 134, raw=0.4, cumulative=0.4),
+            self.record(103, 300, 600, 67, raw=0.2, cumulative=0.2),
+            self.record(104, 400, 800, 134, raw=0.3, cumulative=0.3),
+        ]
+        prefix = self.replay(uninterrupted[:2])
+        prefix.pop("status")
+        resumed = self.replay(uninterrupted[2:], start_sweep=102)
+        combined = merge_gpu_replay.merge_replays(prefix, resumed)
+        self.assertEqual(len(combined["records"]), 4)
+        self.assertEqual(combined["records"][-1]["green_rebuilds"], 268)
+        self.assertEqual(combined["status"]["completed_sweeps"], 4)
+        self.assertEqual(combined["status"]["final_sweep"], 104)
+        self.assertEqual(combined["records"][2]["accepted"], 300)
+        self.assertEqual(
+            combined["records"][2]["cumulative_max_green_frobenius_drift_per_site"],
+            0.4,
+        )
+        self.assertEqual(
+            combined["records"][2]["raw_max_green_frobenius_drift_per_site"],
+            0.2,
+        )
+        resumed["header"]["start_sweep"] = 101
+        with self.assertRaisesRegex(ValueError, "boundary"):
+            merge_gpu_replay.merge_replays(prefix, resumed)
 
     def test_finite_flags_require_consistent_null_metrics(self):
         record = self.record(101, 100, 200, 67)
