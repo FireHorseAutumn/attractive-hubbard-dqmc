@@ -15,10 +15,13 @@ attempt and the explained CLI fixture rerun. The source, executable, fixture,
 and artifact identities are in `data/runs/green_remediation_20261230/step3_final_identity.txt`.
 See [the Step 3 outcome](docs/STEP3_VALIDATION_OUTCOME_20261231.md).
 
-The [bounded GPU replay design](docs/GPU_REPLAY_DESIGN_20270101.md) is drafted
-for joint review with Ian. Its pinned input, FP64 reference, long-double
-reference, and final checkpoint hashes match the preserved artifacts. It does
-not activate implementation or change the frozen numerical source.
+The [bounded GPU replay design](docs/GPU_REPLAY_DESIGN_20270101.md) is active.
+G0 extracted the shared checkpoint codec at
+`2ebfe220ecd374cabdd524909f42fea0eab2065a` without changing the default host
+numerical path. The complete Release gate passed 9/9 in 9,050.53 seconds.
+Version-1 loading and byte-identical version-2 re-save are covered. Evidence is
+in `data/runs/gpu_replay_20270101/g0/attempt_0001/`. The pinned LU
+characterization is the current gate before G1/G2.
 
 [ROADMAP.md](ROADMAP.md) is the sole owner of the current plan, current
 position, and next action. This file retains implementation and reproduction
@@ -116,8 +119,7 @@ results for the 2D square-lattice attractive Hubbard model at `<n>=0.5` and
 The first production milestone is one critical-temperature point from the
 helicity-modulus/Kosterlitz–Thouless analysis, not the full phase diagram.
 GPU/RDMA acceleration and d-wave/cuprate interpretations are outside this scientific target.
-The precision-aware GPU replay experiment is deferred until a later joint
-session with Ian.
+The precision-aware GPU replay is active as an independent systems experiment.
 [ROADMAP.md](ROADMAP.md) owns its activation order and gates.
 
 ## Source layout

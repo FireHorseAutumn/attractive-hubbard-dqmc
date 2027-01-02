@@ -6,9 +6,11 @@ Updated 2027-01-01.
 
 The target is one reproducible `Tc/t` estimate for the two-dimensional attractive Hubbard model at `<n>=0.5` and `U/t=-5`, with statistical, finite-size, and Trotter sensitivity reported separately. The comparison values from Fontenele et al. are `0.150 +/- 0.003` and `0.152 +/- 0.002`.
 
-**Current position: step 3 complete.** Steps 1 through 3 are complete. The long-double candidate is frozen with interval-one Green rebuilds. All nine required checks pass across the full-suite attempt and the explained CLI fixture rerun. Frozen commit `51657a0fc9c29ffb48b96093a46fa50bc3f2b363`. The frozen identity is in `step3_final_identity.txt`, and the outcome is in `docs/STEP3_VALIDATION_OUTCOME_20261231.md`.
+**Current position: step 3 and replay G0 complete.** Steps 1 through 3 are complete. The long-double candidate is frozen with interval-one Green rebuilds. All nine required checks pass across the full-suite attempt and the explained CLI fixture rerun. Frozen commit `51657a0fc9c29ffb48b96093a46fa50bc3f2b363`. The frozen identity is in `step3_final_identity.txt`, and the outcome is in `docs/STEP3_VALIDATION_OUTCOME_20261231.md`.
 
-**Next action:** execute the LU characterization probe and G0-G2 from [the bounded GPU replay design](docs/GPU_REPLAY_DESIGN_20270101.md), then run the bounded replay through G6. Cwen PR #37 is live and the CPU/GPU resources were idle at activation.
+The shared checkpoint codec is published at `2ebfe220ecd374cabdd524909f42fea0eab2065a`. Its complete Release gate passed 9/9 in 9,050.53 seconds, including version-1 readability and byte-identical version-2 re-save coverage. The default host numerical path is unchanged.
+
+**Next action:** complete the running LU characterization probe, then execute G1/G2 from [the bounded GPU replay design](docs/GPU_REPLAY_DESIGN_20270101.md) before the bounded replay through G6. Cwen PR #37 is live and the CPU/GPU resources were idle at activation.
 
 Ian activated the GPU replay and Step 4 after publication of the seven-PR x86 migration. Step 4 follows the replay disposition with the better validated backend. The GPU double-double candidate is the option to beat; the frozen host long-double solver at `51657a0` is the correctness baseline and fallback. Steps 5 through 8 remain gated. Production requires a valid remediated shakedown and a separate owner-approved grid plan. No production `Tc` launch or performance session is approved.
 
@@ -63,11 +65,11 @@ The frozen numerical source uses long double for the LDR product, Green updates,
 
 
 
-**Status: implementation active at LU characterization and G0-G2.**
+**Status: G0 complete; LU characterization active before G1/G2.**
 
 The [2027-01-01 GPU replay design](docs/GPU_REPLAY_DESIGN_20270101.md) fixes the bounded replay evidence, exact-trajectory requirements, arithmetic and residency contracts, validation ladder, and stop rules. Its input and reference hashes were rechecked against the preserved artifacts. Ian settled the LU, FP64-crossing, diagnostics, and mid-sweep-failure decisions before activation.
 
-Ian approved this experiment on 2026-12-31. The GPU upgrade is an independent systems result, with the attractive-Hubbard `Tc` as its scientific workload. The initial platform is the RTX 5060 Laptop GPU. No GPU backend exists yet.
+Ian approved this experiment on 2026-12-31. The GPU upgrade is an independent systems result, with the attractive-Hubbard `Tc` as its scientific workload. The initial platform is the RTX 5060 Laptop GPU. The CUDA implementation remains unverified until its build and numerical gates execute.
 
 The first milestone reproduces the preserved 40-sweep replay through sweep 140. Use FP64 as a control and double-double arithmetic as the initial extended-precision candidate. CUDA device `long double` is only FP64, so it cannot represent the host candidate's extended precision.
 
